@@ -244,6 +244,13 @@ func (s *ServerSuite) SetupTest() {
 	s.mux.HandleFunc("PATCH /api/tasks/{id}", s.srv.handleUpdateTask)
 	s.mux.HandleFunc("GET /api/tasks/{id}/runs", s.srv.handleListTaskRuns)
 	s.mux.HandleFunc("POST /api/tasks/{id}/run", s.srv.handleRunTask)
+	s.mux.HandleFunc("POST /api/automations", s.srv.handleCreateTask)
+	s.mux.HandleFunc("GET /api/automations", s.srv.handleListTasks)
+	s.mux.HandleFunc("GET /api/automations/{id}", s.srv.handleGetTask)
+	s.mux.HandleFunc("DELETE /api/automations/{id}", s.srv.handleDeleteTask)
+	s.mux.HandleFunc("PATCH /api/automations/{id}", s.srv.handleUpdateTask)
+	s.mux.HandleFunc("GET /api/automations/{id}/runs", s.srv.handleListTaskRuns)
+	s.mux.HandleFunc("POST /api/automations/{id}/run", s.srv.handleRunTask)
 	s.mux.HandleFunc("GET /api/shortcuts", s.srv.handleListShortcuts)
 	s.mux.HandleFunc("POST /api/shortcuts", s.srv.handleModifyShortcut)
 	s.mux.HandleFunc("GET /api/bash-shortcuts", s.srv.handleListBashShortcuts)
@@ -441,6 +448,8 @@ func (s *ServerSuite) TestInvalidBodyReturns400() {
 	}{
 		{"CreateTask", "POST", "/api/tasks"},
 		{"UpdateTask", "PATCH", "/api/tasks/42"},
+		{"CreateAutomation", "POST", "/api/automations"},
+		{"UpdateAutomation", "PATCH", "/api/automations/42"},
 		{"EnsureChannel", "POST", "/api/channels"},
 		{"CreateChannel", "POST", "/api/channels/create"},
 		{"CreateThread", "POST", "/api/threads"},

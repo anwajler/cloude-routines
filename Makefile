@@ -1,4 +1,4 @@
-.PHONY: help build install test test-integration test-component test-runner-build test-runner-push bdd-serve lint coverage coverage-check codeql-download codeql docker-build docs-build docs-serve docs-capture run clean restart docker-shell docker-snapshot app-dev app-dev-docker app-test app-install app-build-binary app-dist-linux app-icons _sync-loop-overrides
+.PHONY: help bootstrap-local-env verify-local build install test test-integration test-component test-runner-build test-runner-push bdd-serve lint coverage coverage-check codeql-download codeql docker-build docs-build docs-serve docs-capture run clean restart docker-shell docker-snapshot app-dev app-dev-docker app-test app-install app-build-binary app-dist-linux app-icons _sync-loop-overrides
 .DEFAULT_GOAL := help
 
 # Strip gate-child env inheritance when invoking make from inside a
@@ -11,6 +11,12 @@ unexport LOOP_GATE_ENABLED
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
+
+bootstrap-local-env: ## Install project-local Go/Node toolchains under .local/
+	bash scripts/bootstrap-local-env.sh
+
+verify-local: bootstrap-local-env ## Run backend/frontend checks with the project-local toolchains
+	bash scripts/verify-local.sh
 
 VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 APP_VERSION ?= $(shell git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo 0.0.0)

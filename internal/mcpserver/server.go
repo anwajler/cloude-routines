@@ -93,33 +93,73 @@ func New(channelID, apiURL, authorID string, httpClient HTTPClient, logger *slog
 	}, serverOpts)
 
 	mcp.AddTool(s.mcpServer, &mcp.Tool{
+		Name:        "create_automation",
+		Description: "Create an automation: a prompt routine that runs on a cron, interval, one-time, manual, or run-now schedule through an isolated harness. Prefer this over deprecated task tools.",
+	}, s.handleCreateAutomation)
+
+	mcp.AddTool(s.mcpServer, &mcp.Tool{
+		Name:        "list_automations",
+		Description: "List automations for this execution context.",
+	}, s.handleListAutomations)
+
+	mcp.AddTool(s.mcpServer, &mcp.Tool{
+		Name:        "get_automation",
+		Description: "Show full details of an automation by automation_id, including prompt, schedule, harness, model, and workdir.",
+	}, s.handleGetAutomation)
+
+	mcp.AddTool(s.mcpServer, &mcp.Tool{
+		Name:        "update_automation",
+		Description: "Update an automation's schedule, prompt, enabled state, name, description, workdir, harness, model, or run settings.",
+	}, s.handleUpdateAutomation)
+
+	mcp.AddTool(s.mcpServer, &mcp.Tool{
+		Name:        "delete_automation",
+		Description: "Delete an automation by automation_id.",
+	}, s.handleDeleteAutomation)
+
+	mcp.AddTool(s.mcpServer, &mcp.Tool{
+		Name:        "run_automation_now",
+		Description: "Run an automation immediately without changing its schedule.",
+	}, s.handleRunAutomationNow)
+
+	mcp.AddTool(s.mcpServer, &mcp.Tool{
+		Name:        "list_automation_runs",
+		Description: "List recent runs for an automation.",
+	}, s.handleListAutomationRuns)
+
+	mcp.AddTool(s.mcpServer, &mcp.Tool{
+		Name:        "get_automation_run",
+		Description: "Show details for a specific automation run.",
+	}, s.handleGetAutomationRun)
+
+	mcp.AddTool(s.mcpServer, &mcp.Tool{
 		Name:        "schedule_task",
-		Description: "Create a scheduled task. Use cron expressions (e.g. '0 9 * * *' for daily at 9am) with type 'cron', Go time.Duration (e.g. '5m', '1h') with type 'interval', or RFC3339 timestamp (e.g. '2026-02-09T14:30:00Z') with type 'once' for one-time execution. When using 'once', first check the user's local time to compute the correct offset. Prefer RFC3339 timestamps for absolute scheduling. Optionally set template_name to associate the task with a named template for identification and deduplication.",
+		Description: "Deprecated alias for create_automation. Use create_automation for new integrations.",
 	}, s.handleScheduleTask)
 
 	mcp.AddTool(s.mcpServer, &mcp.Tool{
 		Name:        "list_tasks",
-		Description: "List all scheduled tasks for this channel.",
+		Description: "Deprecated alias for list_automations.",
 	}, s.handleListTasks)
 
 	mcp.AddTool(s.mcpServer, &mcp.Tool{
 		Name:        "show_task",
-		Description: "Show full details of a scheduled task by its ID, including the complete prompt text.",
+		Description: "Deprecated alias for get_automation.",
 	}, s.handleShowTask)
 
 	mcp.AddTool(s.mcpServer, &mcp.Tool{
 		Name:        "cancel_task",
-		Description: "Cancel a scheduled task by its ID.",
+		Description: "Deprecated alias for delete_automation.",
 	}, s.handleCancelTask)
 
 	mcp.AddTool(s.mcpServer, &mcp.Tool{
 		Name:        "toggle_task",
-		Description: "Enable or disable a scheduled task by its ID.",
+		Description: "Deprecated alias for update_automation enabled state.",
 	}, s.handleToggleTask)
 
 	mcp.AddTool(s.mcpServer, &mcp.Tool{
 		Name:        "edit_task",
-		Description: "Edit a scheduled task's schedule, type, and/or prompt.",
+		Description: "Deprecated alias for update_automation.",
 	}, s.handleEditTask)
 
 	mcp.AddTool(s.mcpServer, &mcp.Tool{

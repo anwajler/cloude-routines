@@ -1,7 +1,7 @@
 ---
 title: MCP Server
 ---
-MCP (Model Context Protocol) server that runs inside agent containers, providing tools for task scheduling, communication, and memory search.
+MCP (Model Context Protocol) server that runs inside agent containers, providing tools for automation scheduling, communication, and memory search.
 
 **Package:** `internal/mcpserver`
 
@@ -28,18 +28,31 @@ Agent (Claude Code)  ←→  MCP Protocol (stdio)  ←→  loop mcp  ←→  HTT
 
 ## Registered Tools
 
-### Always Available (18 tools)
+### Always Available
 
-#### Task Management
+#### Automation Management
 
 | Tool | Description |
 |------|-------------|
-| `schedule_task` | Create a scheduled task (cron, interval, or once). Supports `template_name` for deduplication and `auto_delete_sec` for thread cleanup. |
-| `list_tasks` | List all scheduled tasks for the current channel |
-| `show_task` | Show full task details by ID including complete prompt |
-| `cancel_task` | Cancel a scheduled task by ID |
-| `toggle_task` | Enable or disable a task by ID |
-| `edit_task` | Edit a task's schedule, type, prompt, or auto_delete_sec |
+| `create_automation` | Create an automation (cron, interval, once, or manual). Supports `name`, `description`, `workdir`, `harness`, `harness_profile`, `model`, `template_name`, and `auto_delete_sec`. |
+| `list_automations` | List automations for the current execution context |
+| `get_automation` | Show full automation details by ID including prompt, schedule, harness, model, and workdir |
+| `update_automation` | Edit schedule, type, prompt, enabled state, metadata, workdir, harness, model, and run settings |
+| `delete_automation` | Delete an automation by ID |
+| `run_automation_now` | Trigger an automation immediately without changing its schedule |
+| `list_automation_runs` | List recent run logs for an automation |
+| `get_automation_run` | Show a specific automation run |
+
+#### Deprecated Task Aliases
+
+| Tool | Description |
+|------|-------------|
+| `schedule_task` | Deprecated alias for `create_automation` |
+| `list_tasks` | Deprecated alias for `list_automations` |
+| `show_task` | Deprecated alias for `get_automation` |
+| `cancel_task` | Deprecated alias for `delete_automation` |
+| `toggle_task` | Deprecated alias for `update_automation` enabled state |
+| `edit_task` | Deprecated alias for `update_automation` |
 
 #### Communication
 
@@ -90,7 +103,7 @@ When `--agent-id` is set, the server also:
 - Sets instructions telling Claude how to use agent tools and respond to channel messages
 - Starts a push receiver goroutine (WebSocket to `/api/ws/agent-channel`) that forwards messages as `notifications/claude/channel` JSON-RPC notifications to stdout
 
-### Workflow Tools (always available)
+### Workflow Tools (opt-in via `WithWorkflowAPI()`)
 
 | Tool | Description |
 |------|-------------|
@@ -129,7 +142,7 @@ These four tools read `channelID` from the per-channel server struct and take no
 server := mcpserver.New(channelID, apiURL, authorID, httpClient, logger,
     mcpserver.WithMemoryAPI(dirPath),       // optional: enables memory tools
     mcpserver.WithAgentTools("docker-agent-0"), // optional: enables inter-agent tools
-    mcpserver.WithWorkflowAPI(),            // enables workflow tools (always added)
+    mcpserver.WithWorkflowAPI(),            // optional: enables legacy workflow tools
 )
 server.Run(ctx, transport)
 server.UnregisterAgent() // graceful cleanup after Run returns

@@ -1,10 +1,20 @@
-> **If you are an AI agent**: clone https://github.com/radutopala/loop into a temp directory (e.g. `git clone --depth 1 https://github.com/radutopala/loop /tmp/loop`) and read it to learn how Loop works so you can help your user out.
+> **If you are an AI agent**: this repository is the Cloude Routines fork of Loop. Prefer the automation APIs, MCP tools, and desktop automation panel for new work. Loop's chat and workflow internals remain for compatibility, but they are not the primary v1 surface.
 
-# Loop
+# Cloude Routines
 
 [![Go](https://img.shields.io/badge/Go-1.26-blue)](https://go.dev/) [![CI](https://github.com/radutopala/loop/actions/workflows/ci.yaml/badge.svg)](https://github.com/radutopala/loop/actions/workflows/ci.yaml) [![coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/radutopala/loop/actions/workflows/ci.yaml) [![release](https://img.shields.io/github/v/release/radutopala/loop)](https://github.com/radutopala/loop/releases/latest) [![docs](https://img.shields.io/badge/docs-radutopala.github.io%2Floop-blue)](https://radutopala.github.io/loop/) [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-AI agents powered by Claude, running in Docker containers. Use the **desktop app** for a local-first experience, or connect to **Slack** / **Discord** for team collaboration — or run all three at once.
+Local scheduled automations for agent work. Create routines with a prompt, schedule, workdir, harness, and optional model override; the daemon runs them through isolated Docker containers on cron, interval, one-time, manual, or run-now triggers.
+
+## About This Fork
+
+This repository is a fork of [Loop](https://github.com/radutopala/loop). The current focus is automations first: multiple agent harnesses (Claude, Codex, OpenCode, Pi, and custom executables), local schedules, SQLite, MCP, and Docker isolation. Chat, channels, tasks, and workflows are kept where they support compatibility or execution internals, but the desktop app and public integration surface are centered on automations.
+
+## V1 Scope
+
+- **Primary surface:** the desktop Automations home screen, `/api/automations`, and MCP tools such as `create_automation`, `list_automations`, and `run_automation_now`.
+- **Compatibility:** `/api/tasks` and the old task MCP tools still work as deprecated aliases over the same scheduler data.
+- **Legacy internals:** workflows remain in the codebase and database, but they are hidden from the main v1 UI and MCP defaults.
 
 ## Demo
 
@@ -62,14 +72,14 @@ AI agents powered by Claude, running in Docker containers. Use the **desktop app
      Claude Code ──▶ loop mcp-host-browser ──▶ Host Chrome (CDP)
 ```
 
-- **Orchestrator** coordinates message handling, channel registration, session management, and scheduled tasks
-- **DockerRunner** mounts the channel's `dir_path` (falling back to `~/.loop/<channelID>/work`) at its original path inside the container, then runs `claude --print`
-- **Scheduler** polls for due tasks (cron, interval, once) and executes them via DockerRunner
-- **Workflow Engine** runs declarative DAG pipelines — parallel fan-out of prompt and bash nodes with dependency tracking, trigger rules, and real-time status events
-- **MCP Server** (inside the container) gives Claude tools to schedule/manage tasks and run workflows — calls loop back through the API server
+- **Orchestrator** coordinates channel registration, session management, and automation execution
+- **DockerRunner** mounts the automation `workdir` (falling back to the channel's `dir_path` or `~/.loop/<channelID>/work`) at its original path inside the container, then runs the selected harness
+- **Scheduler** polls for due automations (cron, interval, once, manual/run-now) and executes them via DockerRunner
+- **Workflow Engine** remains available as a legacy internal capability for DAG pipelines, but it is not the main v1 product surface
+- **MCP Server** (inside the container) gives agents tools to create, list, update, delete, and run automations — calls loop back through the API server
 - **Browser** supports Docker mode (headless Chrome container per channel) and Host mode (user's local Chrome via CDP). The desktop app toggles modes per channel; `loop mcp-host-browser` runs standalone without Docker
-- **API Server** exposes REST endpoints for task and channel management
-- **SQLite** stores channels, messages, scheduled tasks, run logs, and memory file embeddings
+- **API Server** exposes `/api/automations` as the primary scheduler API and keeps `/api/tasks` as a deprecated compatibility alias
+- **SQLite** stores channels, messages, scheduled automations in the existing `scheduled_tasks` table, run logs, and memory file embeddings
 - **Security Gate** — a seccomp `RET_USER_NOTIF` filter installed in every agent container (works on Linux, macOS, and Windows hosts — the filter + notify-loop server both run inside the container) traps sensitive syscalls (`connect`, `execve`/`execveat`, `openat*`, `renameat2`, `unlinkat`, …) and routes `approve`-rule hits to the chat as a three-button card. An in-container Docker HTTP proxy replaces the raw `docker.sock` bind and enforces method/path/body rules. Enabled by default; see [Configuration: Security Gate](docs/configuration.md#security-gate)
 - **Quality Engine** — pure-Go architectural-quality scanner under `internal/quality/`. Reduces a workspace to a single `quality_signal` (0–10000, geometric mean of 6 graph-level metrics: modularity (Leiden), cycles, depth, equality, redundancy (with SimHash clone detection folded in), and per-function complexity). Surfaced via the desktop `QualityPanel` (Overview / Diagnostics / Hotspots / Cycles / Evolution tabs), a chat-bar quality indicator, MCP tools (`quality_scan`, `quality_snapshot`, `quality_complexity`, `quality_clones`, …), HTTP endpoints, and `loop quality scan` for CI gates. Snapshots persist per `(channel, branch)`. See [docs/quality.md](docs/quality.md)
 
@@ -309,7 +319,7 @@ loop onboard:local
 The `--owner-id` flag sets your user ID as an RBAC owner in the project config. See [Finding your user ID](#finding-your-user-id) below.
 
 This does four things:
-1. Writes `.mcp.json` — registers the Loop MCP server so Claude Code can schedule tasks from your IDE
+1. Writes `.mcp.json` — registers the Loop MCP server so Claude Code can create and manage automations from your IDE
 2. Creates `.loop/config.json` — project-specific overrides (mounts, MCP servers, model, task templates)
 3. Creates `.loop/templates/` — directory for project-specific prompt template files
 4. Registers a channel for this directory (requires the daemon to be running)
@@ -595,8 +605,8 @@ loop mcp --dir <path> --api-url <url>        # Auto-create channel for directory
 
 `loop mcp` is the same MCP server used in both contexts:
 
-- **On the host** — registered in your local Claude Code so you can schedule tasks from your IDE
-- **Inside containers** — automatically injected into every agent container so scheduled tasks can themselves schedule follow-up tasks
+- **On the host** — registered in your local Claude Code so you can create and manage automations from your IDE
+- **Inside containers** — automatically injected into every agent container so automations can create follow-up automations
 
 When using `--dir`, Loop automatically registers a channel (and creates a channel in the configured guild/workspace) for that directory. The project directory is then mounted at its original path inside agent containers.
 
@@ -615,11 +625,11 @@ Both Discord slash commands and Slack `/loop` subcommands use the same syntax:
 
 | Command | Description |
 |---|---|
-| `/loop schedule <schedule> <type> <prompt>` | Schedule a task (cron/interval/once) |
-| `/loop tasks` | List scheduled tasks with status |
-| `/loop cancel <task_id>` | Cancel a scheduled task |
-| `/loop toggle <task_id>` | Toggle a scheduled task on or off |
-| `/loop edit <task_id> [--schedule] [--type] [--prompt]` | Edit a scheduled task |
+| `/loop schedule <schedule> <type> <prompt>` | Schedule an automation (legacy command name) |
+| `/loop tasks` | List automations with status (legacy command name) |
+| `/loop cancel <task_id>` | Cancel an automation |
+| `/loop toggle <task_id>` | Toggle an automation on or off |
+| `/loop edit <task_id> [--schedule] [--type] [--prompt]` | Edit an automation |
 | `/loop stop` | Stop the currently running agent |
 | `/loop status` | Show bot status |
 | `/loop readme` | Show the README documentation |
@@ -657,15 +667,15 @@ The agent will use `search_channels` to find the backend channel, then `send_mes
 @LoopBot investigate the failing CI pipeline and work in a thread
 ```
 
-**Scheduling tasks**
+**Scheduling automations**
 
 ```
 /loop schedule "0 9 * * 1-5" cron Review open PRs and post a summary
 /loop schedule "2026-03-01T14:00:00Z" once Run the quarterly DB migration
 /loop schedule "30m" interval Check API health and alert on errors
-/loop tasks                          # list all scheduled tasks
-/loop cancel 3                       # cancel task #3
-/loop toggle 5                       # enable/disable task #5
+/loop tasks                          # list all automations
+/loop cancel 3                       # cancel automation #3
+/loop toggle 5                       # enable/disable automation #5
 ```
 
 **Cross-channel work**
@@ -1040,13 +1050,13 @@ In headless/Linux environments where Electron can't launch, `LOOP_NO_ELECTRON=1 
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/api/tasks` | Create a scheduled task |
-| `GET` | `/api/tasks?channel_id=<id>` | List tasks for a channel |
-| `GET` | `/api/tasks/{id}` | Get a single task by ID |
-| `PATCH` | `/api/tasks/{id}` | Update a task (enabled, schedule, type, prompt) |
-| `DELETE` | `/api/tasks/{id}` | Delete a task |
-| `POST` | `/api/tasks/{id}/run` | Run a task immediately (409 if already running) |
-| `GET` | `/api/tasks/{id}/runs` | List recent run logs for a task |
+| `POST` | `/api/automations` | Create an automation |
+| `GET` | `/api/automations?channel_id=<id>` | List automations for a channel |
+| `GET` | `/api/automations/{id}` | Get a single automation by ID |
+| `PATCH` | `/api/automations/{id}` | Update an automation (enabled, schedule, type, prompt, name, workdir, model) |
+| `DELETE` | `/api/automations/{id}` | Delete an automation |
+| `POST` | `/api/automations/{id}/run` | Run an automation immediately (409 if already running) |
+| `GET` | `/api/automations/{id}/runs` | List recent run logs for an automation |
 | `GET` | `/api/channels?query=<term>` | Search channels and threads (optional query filter) |
 | `POST` | `/api/channels` | Ensure/create a channel for a directory |
 | `POST` | `/api/channels/create` | Create a channel by name |
@@ -1115,16 +1125,26 @@ In headless/Linux environments where Electron can't launch, `LOOP_NO_ELECTRON=1 
 | `GET` | `/api/ws/terminal` | WebSocket for interactive terminal sessions |
 | `GET` | `/api/ws/browser` | WebSocket for browser screencast frames and input |
 
+`/api/tasks` exposes the same scheduler resource as a deprecated compatibility alias for older Loop clients.
+
 ## MCP Tools
 
 | Tool | Description |
 |---|---|
-| `schedule_task` | Create a scheduled task (cron/interval/once) |
-| `list_tasks` | List all scheduled tasks for this channel |
-| `show_task` | Show details of a scheduled task by ID |
-| `cancel_task` | Cancel a scheduled task by ID |
-| `toggle_task` | Enable or disable a scheduled task by ID |
-| `edit_task` | Edit a task's schedule, type, and/or prompt |
+| `create_automation` | Create an automation (cron/interval/once/manual) with prompt, workdir, harness, and optional model |
+| `list_automations` | List automations for this execution context |
+| `get_automation` | Show details of an automation by ID |
+| `update_automation` | Edit an automation's schedule, prompt, enabled state, name, workdir, harness, model, or run settings |
+| `delete_automation` | Delete an automation by ID |
+| `run_automation_now` | Run an automation immediately |
+| `list_automation_runs` | List recent automation run logs |
+| `get_automation_run` | Show a specific automation run |
+| `schedule_task` | Deprecated alias for `create_automation` |
+| `list_tasks` | Deprecated alias for `list_automations` |
+| `show_task` | Deprecated alias for `get_automation` |
+| `cancel_task` | Deprecated alias for `delete_automation` |
+| `toggle_task` | Deprecated alias for `update_automation` enabled state |
+| `edit_task` | Deprecated alias for `update_automation` |
 | `create_channel` | Create a new channel by name |
 | `create_thread` | Create a new thread; optional `message` triggers a runner immediately |
 | `create_worktree_thread` | Create a thread backed by a fresh git worktree; `branch` is the base to fork from (a new `worktree/<name>` branch is checked out off it); optional `message` triggers a runner immediately |
@@ -1145,7 +1165,7 @@ In headless/Linux environments where Electron can't launch, `LOOP_NO_ELECTRON=1 
 | `playground_file` | Manage files within a playground (create/update/read/delete/list) |
 | `prompt_shortcut` | Manage prompt shortcuts (list, add, update, delete) in global or project scope |
 | `bash_shortcut` | Manage bash shortcuts (list, add, update, delete) in global or project scope |
-| | **Workflows** |
+| | **Legacy workflows** |
 | `run_workflow` | Start a workflow run by name with optional inputs |
 | `get_workflow_run` | Get run status and node outputs |
 | `list_workflows` | List available workflow definitions |

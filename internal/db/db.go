@@ -219,7 +219,7 @@ func (s *SQLiteStore) withTx(ctx context.Context, fn func(tx *sql.Tx) error) err
 // Column lists for SELECT queries.
 const (
 	messageColumns = `id, chat_id, channel_id, msg_id, author_id, author_name, content, is_bot, is_processed, is_triggered, is_running, priority, mode, harness, harness_profile, model, created_at, kind, chain_position, tool_use_id, tool_name, is_error, trigger_msg_id`
-	taskColumns    = `id, channel_id, guild_id, schedule, type, prompt, enabled, next_run_at, created_at, updated_at, template_name, auto_delete_sec, thread_id, worktree, origin_branch, update_before_run, running, workflow_name, workflow_inputs, harness, harness_profile`
+	taskColumns    = `id, channel_id, guild_id, schedule, type, prompt, enabled, next_run_at, created_at, updated_at, template_name, auto_delete_sec, thread_id, worktree, origin_branch, update_before_run, running, workflow_name, workflow_inputs, harness, harness_profile, name, description, workdir, model`
 )
 
 // helpers
@@ -318,6 +318,7 @@ func scanScheduledTasks(rows *sql.Rows) ([]*ScheduledTask, error) {
 			&task.CreatedAt, &task.UpdatedAt, &task.TemplateName, &task.AutoDeleteSec, &task.ThreadID, &worktree,
 			&task.OriginBranch, &updateBeforeRun, &running,
 			&task.WorkflowName, &task.WorkflowInputs, &task.Harness, &task.HarnessProfile,
+			&task.Name, &task.Description, &task.Workdir, &task.Model,
 		); err != nil {
 			return nil, err
 		}

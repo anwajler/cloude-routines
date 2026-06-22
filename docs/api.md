@@ -1,7 +1,7 @@
 ---
 title: HTTP API Reference
 ---
-Loop exposes a lightweight HTTP API for managing channels, threads, messages, tasks, tickets, files, memory, and real-time events. All endpoints are prefixed with `/api/`.
+Cloude Routines exposes a lightweight HTTP API for managing automations, channels, threads, messages, tickets, files, memory, and real-time events. All endpoints are prefixed with `/api/`.
 
 **Related docs:** [Terminal WebSocket](terminal.md) | [Events System](events.md) | [Memory System](memory.md) | [Kanban Panel](kanban.md)
 
@@ -667,19 +667,24 @@ Full-text search across all messages using case-insensitive `LIKE %query%`.
 
 ---
 
-## Tasks
+## Automations
 
-### `POST /api/tasks`
+Automations are scheduled prompt routines backed by the existing scheduler data model. `/api/automations` is the primary v1 endpoint family. `/api/tasks` remains available as a deprecated compatibility alias with the same request and response schema.
 
-Create a new scheduled task.
+### `POST /api/automations`
+
+Create a new automation.
 
 **Request:**
 ```json
 {
-  "channel_id": "abc123",
+  "name": "Daily PR summary",
+  "description": "Collects open PR status every morning.",
+  "workdir": "/home/user/projects/my-project",
   "schedule": "0 9 * * *",
   "type": "cron",
   "prompt": "Summarize today's PRs",
+  "model": "claude-sonnet-4-5",
   "template_name": "daily-summary",
   "auto_delete_sec": 3600,
   "worktree": true,
@@ -690,17 +695,21 @@ Create a new scheduled task.
 
 | Field              | Type   | Required | Description |
 |--------------------|--------|----------|-------------|
-| `channel_id`       | string | yes      | Channel to run the task in |
-| `schedule`         | string | yes      | Cron expression, Go duration, or RFC3339 timestamp |
-| `type`             | string | yes      | `cron`, `interval`, or `once` |
-| `prompt`           | string | no       | Prompt text for the agent (required unless `workflow_name` is set) |
+| `name`             | string | no       | Human-readable automation name |
+| `description`      | string | no       | Human-readable automation description |
+| `channel_id`       | string | no       | Existing channel to run in. Required when `workdir` is omitted |
+| `workdir`          | string | no       | Working directory. When provided without `channel_id`, the backend resolves or creates a local execution channel |
+| `schedule`         | string | yes      | Cron expression, Go duration, or RFC3339 timestamp. Empty for `manual` |
+| `type`             | string | yes      | `cron`, `interval`, `once`, or `manual` |
+| `prompt`           | string | yes      | Prompt text for the agent |
+| `model`            | string | no       | Model override passed to the selected harness |
 | `template_name`    | string | no       | Template identifier for deduplication |
 | `auto_delete_sec`  | int    | no       | Auto-delete thread after N seconds |
 | `worktree`         | bool   | no       | Run the agent in an isolated git worktree |
-| `origin_branch`    | string | no       | Base branch for worktree tasks. Auto-detected on first run if omitted. |
+| `origin_branch`    | string | no       | Base branch for worktree automations. Auto-detected on first run if omitted. |
 | `update_before_run`| bool   | no       | Prepend git fetch/rebase instructions to the prompt before each run |
-| `workflow_name`    | string | no       | Name of a workflow to run on schedule (mutually exclusive with `prompt`) |
-| `workflow_inputs`  | string | no       | JSON object of inputs to pass to the workflow |
+| `harness`          | string | no       | Harness type/profile override |
+| `harness_profile`  | string | no       | Named harness profile from config |
 
 **Response (201):**
 ```json
@@ -709,21 +718,24 @@ Create a new scheduled task.
 
 ---
 
-### `GET /api/tasks`
+### `GET /api/automations`
 
-List tasks for a channel.
+List automations. With `channel_id`, returns automations for that channel. Without `channel_id`, returns all automations and may be filtered by platform.
 
 **Query Parameters:**
 
 | Param        | Type   | Required | Description |
 |--------------|--------|----------|-------------|
-| `channel_id` | string | yes      | Channel ID |
+| `channel_id` | string | no       | Channel ID |
+| `platform`   | string | no       | Filter global listing by platform (`local`, `discord`, `slack`) |
 
 **Response (200):**
 ```json
 [
   {
     "id": 1,
+    "name": "Daily PR summary",
+    "description": "Collects open PR status every morning.",
     "channel_id": "abc123",
     "schedule": "0 9 * * *",
     "type": "cron",
@@ -737,37 +749,39 @@ List tasks for a channel.
     "update_before_run": true,
     "running": false,
     "thread_id": "thread_abc123",
-    "workflow_name": "",
-    "workflow_inputs": ""
+    "harness": "claude",
+    "harness_profile": "",
+    "workdir": "/home/user/projects/my-project",
+    "model": "claude-sonnet-4-5"
   }
 ]
 ```
 
-The `running` field indicates whether the task is currently being executed. It is set atomically when execution begins and cleared when it finishes. When `workflow_name` is set, the task triggers a workflow run instead of an agent prompt.
+The `running` field indicates whether the automation is currently being executed. It is set atomically when execution begins and cleared when it finishes. Global listings may also include `channel_name`, `dir_path`, and `channel_worktree` enrichment from the owning channel.
 
-**Errors:** `400` if `channel_id` is missing.
+**Errors:** none for missing `channel_id`; an empty list is returned when no automations match.
 
 ---
 
-### `GET /api/tasks/{id}`
+### `GET /api/automations/{id}`
 
-Get a single task by ID.
+Get a single automation by ID.
 
 **Path Parameters:**
 
 | Param | Type  | Description |
 |-------|-------|-------------|
-| `id`  | int64 | Task ID |
+| `id`  | int64 | Automation ID |
 
-**Response (200):** Single task object (same schema as list items).
+**Response (200):** Single automation object (same schema as list items).
 
-**Errors:** `400` if ID is invalid. `404` if task not found.
+**Errors:** `400` if ID is invalid. `404` if automation not found.
 
 ---
 
-### `DELETE /api/tasks/{id}`
+### `DELETE /api/automations/{id}`
 
-Delete a scheduled task.
+Delete an automation.
 
 **Response:** `204 No Content`
 
@@ -775,27 +789,29 @@ Delete a scheduled task.
 
 ---
 
-### `PATCH /api/tasks/{id}`
+### `PATCH /api/automations/{id}`
 
-Update one or more fields of a scheduled task. At least one field must be provided.
+Update one or more fields of an automation. At least one field must be provided.
 
 **Request:**
 ```json
 {
+  "name": "Updated PR summary",
+  "description": "Collects open PR status after standup.",
   "enabled": false,
   "schedule": "0 10 * * *",
   "type": "cron",
   "prompt": "Updated prompt",
+  "workdir": "/home/user/projects/my-project",
+  "model": "claude-opus-4-5",
   "auto_delete_sec": 7200,
   "worktree": true,
   "origin_branch": "develop",
-  "update_before_run": true,
-  "workflow_name": "validate",
-  "workflow_inputs": "{}"
+  "update_before_run": true
 }
 ```
 
-All fields are optional (use JSON `null` or omit). When `enabled` is provided, it is applied separately via `SetTaskEnabled`. Other fields are applied via `EditTask`. Set `workflow_name` to convert a prompt task into a workflow task (or clear it with an empty string to revert).
+All fields are optional (use JSON `null` or omit). When `enabled` is provided, it is applied separately via `SetTaskEnabled`. Scheduler fields are applied through the scheduler edit path. Metadata fields (`name`, `description`, `workdir`, `model`) update the stored automation row directly.
 
 **Response:** `200 OK` (empty body)
 
@@ -803,31 +819,31 @@ All fields are optional (use JSON `null` or omit). When `enabled` is provided, i
 
 ---
 
-### `POST /api/tasks/{id}/run`
+### `POST /api/automations/{id}/run`
 
-Trigger an immediate execution of a task ("Run Now"). The task runs asynchronously in the background; the endpoint returns immediately.
+Trigger an immediate execution of an automation ("Run Now"). The automation runs asynchronously in the background; the endpoint returns immediately.
 
 **Path Parameters:**
 
 | Param | Type  | Description |
 |-------|-------|-------------|
-| `id`  | int64 | Task ID |
+| `id`  | int64 | Automation ID |
 
 **Response:** `202 Accepted` (empty body)
 
-**Errors:** `400` if ID is invalid. `404` if task not found. `409 Conflict` if the task is already running.
+**Errors:** `400` if ID is invalid. `404` if automation not found. `409 Conflict` if the automation is already running.
 
 ---
 
-### `GET /api/tasks/{id}/runs`
+### `GET /api/automations/{id}/runs`
 
-List recent run logs for a task (up to 50, newest first).
+List recent run logs for an automation (up to 50, newest first).
 
 **Path Parameters:**
 
 | Param | Type  | Description |
 |-------|-------|-------------|
-| `id`  | int64 | Task ID |
+| `id`  | int64 | Automation ID |
 
 **Response (200):**
 ```json
@@ -875,18 +891,18 @@ Execute a slash command. The command is parsed and dispatched asynchronously thr
 
 | Command          | Arguments | Description |
 |------------------|-----------|-------------|
-| `tasks`          | --        | List tasks |
+| `tasks`          | --        | List automations (legacy command name) |
 | `status`         | --        | Show status |
 | `readme`         | --        | Show README |
 | `template-list`  | --        | List templates |
 | `iamtheowner`    | --        | Claim ownership |
-| `task`           | `task_id` | Show task |
-| `cancel`         | `task_id` | Cancel task |
-| `toggle`         | `task_id` | Toggle task |
+| `task`           | `task_id` | Show automation (legacy command name) |
+| `cancel`         | `task_id` | Cancel automation |
+| `toggle`         | `task_id` | Toggle automation |
 | `stop`           | `[channel_id]` | Stop agent |
 | `template-add`   | `name`    | Add template |
-| `schedule`       | `type=... schedule=... prompt=...` | Schedule task |
-| `edit`           | `task_id [key=value ...]` | Edit task |
+| `schedule`       | `type=... schedule=... prompt=...` | Schedule automation (legacy command name) |
+| `edit`           | `task_id [key=value ...]` | Edit automation |
 | `allow_user`     | `target_id [role]` | Grant access |
 | `deny_user`      | `target_id` | Revoke access |
 

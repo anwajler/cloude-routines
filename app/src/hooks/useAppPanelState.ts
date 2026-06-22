@@ -44,7 +44,7 @@ export function useAppPanelState(): AppPanelState {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [readmeOpen, setReadmeOpen] = useState(false);
   const [containersOpen, setContainersOpen] = useState(false);
-  const [tasksOpen, setTasksOpen] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(true);
   const [workflowsOpen, setWorkflowsOpen] = useState(false);
   const [settingsDirPath, setSettingsDirPath] = useState<string | null>(null);
   const [configDirty, setConfigDirty] = useState(false);

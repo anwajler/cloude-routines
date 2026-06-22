@@ -14,9 +14,9 @@ func (s *SQLiteStore) CreateScheduledTask(ctx context.Context, task *ScheduledTa
 		task.Harness = "claude"
 	}
 	result, err := s.db.ExecContext(ctx,
-		`INSERT INTO scheduled_tasks (channel_id, guild_id, schedule, type, prompt, enabled, next_run_at, created_at, updated_at, template_name, auto_delete_sec, worktree, origin_branch, update_before_run, workflow_name, workflow_inputs, harness, harness_profile)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		task.ChannelID, task.GuildID, task.Schedule, string(task.Type), task.Prompt, boolToInt(task.Enabled), task.NextRunAt, now, now, task.TemplateName, task.AutoDeleteSec, boolToInt(task.Worktree), task.OriginBranch, boolToInt(task.UpdateBeforeRun), task.WorkflowName, task.WorkflowInputs, task.Harness, task.HarnessProfile,
+		`INSERT INTO scheduled_tasks (channel_id, guild_id, schedule, type, prompt, enabled, next_run_at, created_at, updated_at, template_name, auto_delete_sec, worktree, origin_branch, update_before_run, workflow_name, workflow_inputs, harness, harness_profile, name, description, workdir, model)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		task.ChannelID, task.GuildID, task.Schedule, string(task.Type), task.Prompt, boolToInt(task.Enabled), task.NextRunAt, now, now, task.TemplateName, task.AutoDeleteSec, boolToInt(task.Worktree), task.OriginBranch, boolToInt(task.UpdateBeforeRun), task.WorkflowName, task.WorkflowInputs, task.Harness, task.HarnessProfile, task.Name, task.Description, task.Workdir, task.Model,
 	)
 	if err != nil {
 		return 0, err
@@ -43,8 +43,8 @@ func (s *SQLiteStore) GetDueTasks(ctx context.Context, now time.Time) ([]*Schedu
 
 func (s *SQLiteStore) UpdateScheduledTask(ctx context.Context, task *ScheduledTask) error {
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE scheduled_tasks SET schedule = ?, type = ?, prompt = ?, enabled = ?, next_run_at = ?, updated_at = ?, auto_delete_sec = ?, thread_id = ?, worktree = ?, origin_branch = ?, update_before_run = ?, running = ?, workflow_name = ?, workflow_inputs = ?, harness = ?, harness_profile = ? WHERE id = ?`,
-		task.Schedule, string(task.Type), task.Prompt, boolToInt(task.Enabled), task.NextRunAt, s.nowFunc(), task.AutoDeleteSec, task.ThreadID, boolToInt(task.Worktree), task.OriginBranch, boolToInt(task.UpdateBeforeRun), boolToInt(task.Running), task.WorkflowName, task.WorkflowInputs, task.Harness, task.HarnessProfile, task.ID,
+		`UPDATE scheduled_tasks SET schedule = ?, type = ?, prompt = ?, enabled = ?, next_run_at = ?, updated_at = ?, auto_delete_sec = ?, thread_id = ?, worktree = ?, origin_branch = ?, update_before_run = ?, running = ?, workflow_name = ?, workflow_inputs = ?, harness = ?, harness_profile = ?, name = ?, description = ?, workdir = ?, model = ? WHERE id = ?`,
+		task.Schedule, string(task.Type), task.Prompt, boolToInt(task.Enabled), task.NextRunAt, s.nowFunc(), task.AutoDeleteSec, task.ThreadID, boolToInt(task.Worktree), task.OriginBranch, boolToInt(task.UpdateBeforeRun), boolToInt(task.Running), task.WorkflowName, task.WorkflowInputs, task.Harness, task.HarnessProfile, task.Name, task.Description, task.Workdir, task.Model, task.ID,
 	)
 	return err
 }
@@ -215,7 +215,8 @@ func (s *SQLiteStore) GetScheduledTask(ctx context.Context, id int64) (*Schedule
 		&taskType, &task.Prompt, &enabled, &task.NextRunAt,
 		&task.CreatedAt, &task.UpdatedAt, &task.TemplateName, &task.AutoDeleteSec, &task.ThreadID, &worktree,
 		&task.OriginBranch, &updateBeforeRun, &running,
-		&task.WorkflowName, &task.WorkflowInputs, &task.Harness, &task.HarnessProfile)
+		&task.WorkflowName, &task.WorkflowInputs, &task.Harness, &task.HarnessProfile,
+		&task.Name, &task.Description, &task.Workdir, &task.Model)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -241,7 +242,8 @@ func (s *SQLiteStore) GetScheduledTaskByTemplateName(ctx context.Context, channe
 		&taskType, &task.Prompt, &enabled, &task.NextRunAt,
 		&task.CreatedAt, &task.UpdatedAt, &task.TemplateName, &task.AutoDeleteSec, &task.ThreadID, &worktree,
 		&task.OriginBranch, &updateBeforeRun, &running,
-		&task.WorkflowName, &task.WorkflowInputs, &task.Harness, &task.HarnessProfile)
+		&task.WorkflowName, &task.WorkflowInputs, &task.Harness, &task.HarnessProfile,
+		&task.Name, &task.Description, &task.Workdir, &task.Model)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}

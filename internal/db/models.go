@@ -92,6 +92,8 @@ type Message struct {
 // ScheduledTask represents a task scheduled for execution.
 type ScheduledTask struct {
 	ID              int64     `json:"id"`
+	Name            string    `json:"name"`
+	Description     string    `json:"description"`
 	ChannelID       string    `json:"channel_id"`
 	GuildID         string    `json:"guild_id"`
 	Schedule        string    `json:"schedule"`
@@ -112,6 +114,8 @@ type ScheduledTask struct {
 	WorkflowInputs  string    `json:"workflow_inputs"`
 	Harness         string    `json:"harness,omitempty"`
 	HarnessProfile  string    `json:"harness_profile,omitempty"`
+	Workdir         string    `json:"workdir,omitempty"`
+	Model           string    `json:"model,omitempty"`
 }
 
 // TaskType represents the type of scheduled task.

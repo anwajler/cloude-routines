@@ -36,6 +36,8 @@ func (s *Server) resolveTaskChannelID(ctx context.Context, channelID string) str
 }
 
 type createTaskRequest struct {
+	Name            string `json:"name,omitempty"`
+	Description     string `json:"description,omitempty"`
 	ChannelID       string `json:"channel_id"`
 	Schedule        string `json:"schedule"`
 	Type            string `json:"type"`
@@ -49,6 +51,8 @@ type createTaskRequest struct {
 	WorkflowInputs  string `json:"workflow_inputs,omitempty"`
 	Harness         string `json:"harness,omitempty"`
 	HarnessProfile  string `json:"harness_profile,omitempty"`
+	Workdir         string `json:"workdir,omitempty"`
+	Model           string `json:"model,omitempty"`
 }
 
 type createTaskResponse struct {
@@ -56,6 +60,8 @@ type createTaskResponse struct {
 }
 
 type updateTaskRequest struct {
+	Name            *string `json:"name"`
+	Description     *string `json:"description"`
 	Enabled         *bool   `json:"enabled"`
 	Schedule        *string `json:"schedule"`
 	Type            *string `json:"type"`
@@ -68,10 +74,14 @@ type updateTaskRequest struct {
 	WorkflowInputs  *string `json:"workflow_inputs"`
 	Harness         *string `json:"harness"`
 	HarnessProfile  *string `json:"harness_profile"`
+	Workdir         *string `json:"workdir"`
+	Model           *string `json:"model"`
 }
 
 type taskResponse struct {
 	ID              int64     `json:"id"`
+	Name            string    `json:"name"`
+	Description     string    `json:"description"`
 	ChannelID       string    `json:"channel_id"`
 	Schedule        string    `json:"schedule"`
 	Type            string    `json:"type"`
@@ -92,6 +102,8 @@ type taskResponse struct {
 	WorkflowInputs  string    `json:"workflow_inputs,omitempty"`
 	Harness         string    `json:"harness,omitempty"`
 	HarnessProfile  string    `json:"harness_profile,omitempty"`
+	Workdir         string    `json:"workdir,omitempty"`
+	Model           string    `json:"model,omitempty"`
 }
 
 func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
@@ -100,8 +112,23 @@ func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	channelID := req.ChannelID
+	if channelID == "" && req.Workdir != "" {
+		if !requireConfigured(w, s.channels, channelsNotConfiguredMsg) {
+			return
+		}
+		var err error
+		channelID, err = s.channels.EnsureChannel(r.Context(), req.Workdir, "local")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+
 	task := &db.ScheduledTask{
-		ChannelID:       s.resolveTaskChannelID(r.Context(), req.ChannelID),
+		Name:            req.Name,
+		Description:     req.Description,
+		ChannelID:       s.resolveTaskChannelID(r.Context(), channelID),
 		Schedule:        req.Schedule,
 		Type:            db.TaskType(req.Type),
 		Prompt:          req.Prompt,
@@ -115,6 +142,8 @@ func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 		WorkflowInputs:  req.WorkflowInputs,
 		Harness:         req.Harness,
 		HarnessProfile:  req.HarnessProfile,
+		Workdir:         req.Workdir,
+		Model:           req.Model,
 	}
 
 	id, err := s.scheduler.AddTask(r.Context(), task)
@@ -200,6 +229,8 @@ func (s *Server) handleGetTask(w http.ResponseWriter, r *http.Request) {
 func toTaskResponse(t *db.ScheduledTask) taskResponse {
 	return taskResponse{
 		ID:              t.ID,
+		Name:            t.Name,
+		Description:     t.Description,
 		ChannelID:       t.ChannelID,
 		Schedule:        t.Schedule,
 		Type:            string(t.Type),
@@ -217,6 +248,8 @@ func toTaskResponse(t *db.ScheduledTask) taskResponse {
 		WorkflowInputs:  t.WorkflowInputs,
 		Harness:         t.Harness,
 		HarnessProfile:  t.HarnessProfile,
+		Workdir:         t.Workdir,
+		Model:           t.Model,
 	}
 }
 
@@ -249,7 +282,7 @@ func (s *Server) handleUpdateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Enabled == nil && req.Schedule == nil && req.Type == nil && req.Prompt == nil && req.AutoDeleteSec == nil && req.Worktree == nil && req.OriginBranch == nil && req.UpdateBeforeRun == nil && req.WorkflowName == nil && req.WorkflowInputs == nil && req.Harness == nil && req.HarnessProfile == nil {
+	if req.Enabled == nil && req.Schedule == nil && req.Type == nil && req.Prompt == nil && req.AutoDeleteSec == nil && req.Worktree == nil && req.OriginBranch == nil && req.UpdateBeforeRun == nil && req.WorkflowName == nil && req.WorkflowInputs == nil && req.Harness == nil && req.HarnessProfile == nil && req.Name == nil && req.Description == nil && req.Workdir == nil && req.Model == nil {
 		http.Error(w, "at least one field is required", http.StatusBadRequest)
 		return
 	}
@@ -264,6 +297,45 @@ func (s *Server) handleUpdateTask(w http.ResponseWriter, r *http.Request) {
 	if req.Schedule != nil || req.Type != nil || req.Prompt != nil || req.AutoDeleteSec != nil || req.Worktree != nil || req.OriginBranch != nil || req.UpdateBeforeRun != nil || req.WorkflowName != nil || req.WorkflowInputs != nil || req.Harness != nil || req.HarnessProfile != nil {
 		if err := s.scheduler.EditTask(r.Context(), taskID, req.Schedule, req.Type, req.Prompt, req.AutoDeleteSec, req.Worktree, req.OriginBranch, req.UpdateBeforeRun, req.WorkflowName, req.WorkflowInputs, req.Harness, req.HarnessProfile); err != nil {
 			http.Error(w, err.Error(), taskMutationStatus(err))
+			return
+		}
+	}
+
+	if req.Name != nil || req.Description != nil || req.Workdir != nil || req.Model != nil {
+		task, err := s.scheduler.GetTask(r.Context(), taskID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if task == nil {
+			http.Error(w, "task not found", http.StatusNotFound)
+			return
+		}
+		if req.Name != nil {
+			task.Name = *req.Name
+		}
+		if req.Description != nil {
+			task.Description = *req.Description
+		}
+		if req.Workdir != nil {
+			task.Workdir = *req.Workdir
+			if task.ChannelID == "" && task.Workdir != "" {
+				if !requireConfigured(w, s.channels, channelsNotConfiguredMsg) {
+					return
+				}
+				channelID, err := s.channels.EnsureChannel(r.Context(), task.Workdir, "local")
+				if err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				task.ChannelID = s.resolveTaskChannelID(r.Context(), channelID)
+			}
+		}
+		if req.Model != nil {
+			task.Model = *req.Model
+		}
+		if err := s.store.UpdateScheduledTask(r.Context(), task); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 	}

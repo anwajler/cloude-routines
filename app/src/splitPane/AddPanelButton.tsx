@@ -146,7 +146,7 @@ const PANEL_DESCRIPTIONS: Record<PanelType, string> = {
   sessions: "Browse and resume Claude sessions",
   playground: "Live interactive code sandbox",
   notes: "Quick scratch notes (Markdown)",
-  tasks: "Manage scheduled tasks",
+  tasks: "Manage automations",
   kanban: "Kanban board for tickets",
   workflows: "Workflow runs and status",
   audit: "Agent gate audit logs",

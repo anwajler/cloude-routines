@@ -27,18 +27,35 @@ export const PANEL_OPTIONS: { panel: PanelType; label: string }[] = [
   { panel: "sessions", label: "Sessions" },
   { panel: "playground", label: "Playground" },
   { panel: "notes", label: "Notes" },
-  { panel: "tasks", label: "Tasks" },
+  { panel: "tasks", label: "Automations" },
   { panel: "kanban", label: "Kanban" },
-  { panel: "workflows", label: "Workflows" },
   { panel: "audit", label: "Audit" },
   { panel: "quality", label: "Quality" },
   { panel: "review", label: "Review" },
 ];
 
 /** Display labels for panel headers and tiles. */
-export const PANEL_LABELS: Record<PanelType, string> = Object.fromEntries(
-  PANEL_OPTIONS.map(({ panel, label }) => [panel, label]),
-) as Record<PanelType, string>;
+export const PANEL_LABELS: Record<PanelType, string> = {
+  chat: "Chat",
+  editor: "Editor",
+  "file-tree": "Files",
+  memory: "Memory",
+  git: "Git",
+  "docker-agent": "Docker Agent",
+  "host-shell": "Host Shell",
+  "docker-shell": "Docker Shell",
+  "docker-browser": "Docker Browser",
+  "host-browser": "Host Browser",
+  sessions: "Sessions",
+  playground: "Playground",
+  notes: "Notes",
+  tasks: "Automations",
+  kanban: "Kanban",
+  workflows: "Workflows",
+  audit: "Audit",
+  quality: "Quality",
+  review: "Review",
+};
 
 /** How a docker-agent terminal should boot Claude relative to the channel's stored session.
  *  - "resume": reuse the channel session in place (writes back to it).

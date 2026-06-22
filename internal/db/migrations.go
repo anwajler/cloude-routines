@@ -336,6 +336,12 @@ var migrations = []migration{
 	sqlMigration(`ALTER TABLE messages ADD COLUMN harness TEXT NOT NULL DEFAULT ''`),
 	sqlMigration(`ALTER TABLE messages ADD COLUMN harness_profile TEXT NOT NULL DEFAULT ''`),
 	sqlMigration(`ALTER TABLE messages ADD COLUMN model TEXT NOT NULL DEFAULT ''`),
+	// Automation-facing metadata. Keep the physical table name as
+	// scheduled_tasks during the compatibility phase.
+	sqlMigration(`ALTER TABLE scheduled_tasks ADD COLUMN name TEXT NOT NULL DEFAULT ''`),
+	sqlMigration(`ALTER TABLE scheduled_tasks ADD COLUMN description TEXT NOT NULL DEFAULT ''`),
+	sqlMigration(`ALTER TABLE scheduled_tasks ADD COLUMN workdir TEXT NOT NULL DEFAULT ''`),
+	sqlMigration(`ALTER TABLE scheduled_tasks ADD COLUMN model TEXT NOT NULL DEFAULT ''`),
 }
 
 // migrateScheduledTasksAddManualType rebuilds scheduled_tasks to widen the

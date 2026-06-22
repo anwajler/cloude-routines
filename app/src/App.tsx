@@ -16,7 +16,7 @@ import { GlobalTasksPanel } from "./components/panels/GlobalTasksPanel";
 import { WorkflowsGlobalPanel, type WorkflowsGlobalPanelHandle } from "./components/panels/WorkflowsGlobalPanel";
 import { useChatStateStore, type ActiveChatState } from "./hooks/useChatStateStore";
 import { useAppPanelState } from "./hooks/useAppPanelState";
-import { storageGet, storageSet, storageRemove } from "./utils/storage";
+import { storageSet, storageRemove } from "./utils/storage";
 import { logErr } from "./utils/log";
 
 const LAST_CHANNEL_KEY = "loop-last-channel";
@@ -24,8 +24,7 @@ const LAST_CHANNEL_KEY = "loop-last-channel";
 function getHashChannelId(): string | null {
   const hash = window.location.hash.slice(1);
   if (hash) return hash;
-  // Restore last selected channel (Electron loses hash on restart).
-  return storageGet(LAST_CHANNEL_KEY);
+  return null;
 }
 
 export default function App() {
@@ -272,21 +271,21 @@ function AppInner() {
   // Update window title based on selected channel/thread.
   useEffect(() => {
     if (!selectedId) {
-      document.title = "Loop";
+      document.title = "Cloude Routines";
       return;
     }
     const selected = channels.find((c) => c.id === selectedId);
     if (!selected) {
-      document.title = "Loop";
+      document.title = "Cloude Routines";
       return;
     }
     if (selected.parent_id) {
       const parent = channels.find((c) => c.id === selected.parent_id);
       document.title = parent
-        ? `${parent.name} › ${selected.name} — Loop`
-        : `${selected.name} — Loop`;
+        ? `${parent.name} › ${selected.name} — Cloude Routines`
+        : `${selected.name} — Cloude Routines`;
     } else {
-      document.title = `${selected.name} — Loop`;
+      document.title = `${selected.name} — Cloude Routines`;
     }
   }, [selectedId, channels]);
 
@@ -315,17 +314,6 @@ function AppInner() {
     }
     doSelect(id);
   }, [configDirty, settingsOpen, doSelect]);
-
-  // Auto-select DM channel if nothing is selected on first load.
-  const autoSelectedRef = useRef(false);
-  useEffect(() => {
-    if (autoSelectedRef.current || selectedId || getHashChannelId()) return;
-    const dm = channels.find((c) => c.name === "dm" && !c.parent_id);
-    if (dm) {
-      autoSelectedRef.current = true;
-      handleSelect(dm.id);
-    }
-  }, [channels, selectedId, handleSelect]);
 
   const handleSelectMessage = useCallback((channelId: string, messageId: number) => {
     setScrollToMessageId(messageId);
@@ -540,7 +528,6 @@ function AppInner() {
         onOpenReadme={() => togglePanel("readme")}
         onOpenContainers={() => togglePanel("containers")}
         onOpenTasks={() => togglePanel("tasks")}
-        onOpenWorkflows={() => togglePanel("workflows")}
         updateStatus={updateStatus}
         onDownloadUpdate={handleDownloadUpdate}
         onInstallUpdate={handleInstallUpdate}

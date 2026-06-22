@@ -98,6 +98,9 @@ func (e *TaskExecutor) ExecuteTask(ctx context.Context, task *db.ScheduledTask) 
 	if channel != nil {
 		dirPath = channel.DirPath
 	}
+	if task.Workdir != "" {
+		dirPath = task.Workdir
+	}
 
 	// Workflow tasks: start a workflow run instead of an agent prompt.
 	if task.WorkflowName != "" {
@@ -208,6 +211,7 @@ func (e *TaskExecutor) ExecuteTask(ctx context.Context, task *db.ScheduledTask) 
 		AgentID:        "chat",
 		Harness:        task.Harness,
 		HarnessProfile: task.HarnessProfile,
+		Model:          task.Model,
 	}
 
 	// chatID resolution for storeAgentEvent: parent comes from the already-loaded

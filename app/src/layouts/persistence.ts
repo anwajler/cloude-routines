@@ -4,7 +4,7 @@ import type { LayoutRoot } from "../canvas/types";
 const LAYOUT_KEY = "loop-workspace-layout";
 
 /** Default layout names — these are the "fixed" buttons in the header. */
-export const DEFAULT_LAYOUT_NAMES = ["Chat", "Editor", "Memory", "Terminal", "Git", "Browser Chat", "Sessions", "Swarm", "Canvas", "Playground", "Kanban", "Workflows", "Review"] as const;
+export const DEFAULT_LAYOUT_NAMES = ["Automations", "Chat", "Editor", "Memory", "Terminal", "Git", "Browser Chat", "Sessions", "Swarm", "Canvas", "Playground", "Kanban", "Review"] as const;
 
 export type LayoutType = "split" | "canvas";
 
@@ -31,7 +31,7 @@ export const DEFAULT_LAYOUT_TYPES: Record<string, LayoutType> = {
 // ---------------------------------------------------------------------------
 
 /** Current schema version. Bump when adding a new migration. */
-const CURRENT_VERSION = 12;
+const CURRENT_VERSION = 13;
 
 /**
  * Each migration transforms a ChannelLayouts from version N-1 to N.
@@ -141,6 +141,22 @@ const migrations: Record<number, (ch: ChannelLayouts) => void> = {
     const defaults = createDefaultLayouts();
     if (defaults.layouts["Editor"] && ch.layouts["Editor"]) {
       ch.layouts["Editor"] = defaults.layouts["Editor"];
+    }
+  },
+
+  // v13: Put automations first and hide Workflows from the v1 surface while
+  // leaving workflow runtime/storage code intact.
+  13: (ch) => {
+    if (!ch.layouts.Automations) {
+      ch.layouts.Automations = { type: "leaf", id: "tasks", panel: "tasks", flex: 1 };
+    }
+    ch.order = ["Automations", ...ch.order.filter((n) => n !== "Automations" && n !== "Workflows")];
+    if (ch.layouts.Workflows) {
+      delete ch.layouts.Workflows;
+    }
+    ch.removed = [...new Set([...(ch.removed ?? []), "Workflows"])];
+    if (ch.active === "Workflows" || ch.active === "Chat") {
+      ch.active = "Automations";
     }
   },
 };
@@ -307,11 +323,12 @@ export function getLayoutNames(channelId: string): string[] {
 
 export function createDefaultLayouts(): ChannelLayouts {
   return {
-    active: "Chat",
-    order: ["Chat", "Editor", "Memory", "Terminal", "Git", "Browser Chat", "Sessions", "Swarm", "Canvas", "Playground", "Kanban", "Workflows", "Review"],
+    active: "Automations",
+    order: ["Automations", "Chat", "Editor", "Memory", "Terminal", "Git", "Browser Chat", "Sessions", "Swarm", "Canvas", "Playground", "Kanban", "Review"],
     types: { Canvas: "canvas" },
     version: CURRENT_VERSION,
     layouts: {
+      Automations: { type: "leaf", id: "tasks", panel: "tasks", flex: 1 },
       Chat: { type: "split", direction: "horizontal", flex: 1, children: [{ type: "leaf", id: "chat", panel: "chat", flex: 50 }, { type: "leaf", id: "git", panel: "git", flex: 50 }] },
       Editor: { type: "split", direction: "horizontal", flex: 1, children: [{ type: "leaf", id: "file-tree", panel: "file-tree", flex: 18 }, { type: "split", direction: "vertical", flex: 52, children: [{ type: "leaf", id: "editor", panel: "editor", flex: 70 }, { type: "leaf", id: "host-shell-0", panel: "host-shell", flex: 30 }] }, { type: "leaf", id: "chat", panel: "chat", flex: 30 }] },
       Memory: { type: "leaf", id: "memory", panel: "memory", flex: 1 },
@@ -322,7 +339,6 @@ export function createDefaultLayouts(): ChannelLayouts {
       Canvas: { type: "canvas", viewport: { x: 0, y: 0, zoom: 1 }, tiles: [{ id: "docker-agent-0", panel: "docker-agent", x: 0, y: 0, width: 550, height: 800, zIndex: 0 }, { id: "docker-agent-1", panel: "docker-agent", x: 570, y: 0, width: 500, height: 390, zIndex: 0 }, { id: "docker-agent-2", panel: "docker-agent", x: 570, y: 410, width: 500, height: 390, zIndex: 0 }, { id: "git", panel: "git", x: 1090, y: 0, width: 600, height: 400, zIndex: 0 }, { id: "playground", panel: "playground", x: 1090, y: 420, width: 600, height: 380, zIndex: 0 }, { id: "memory", panel: "memory", x: 1710, y: 0, width: 800, height: 800, zIndex: 0 }] },
       Playground: { type: "split", direction: "horizontal", flex: 1, children: [{ type: "leaf", id: "chat", panel: "chat", flex: 40 }, { type: "leaf", id: "playground", panel: "playground", flex: 60 }] },
       Kanban: { type: "leaf", id: "kanban", panel: "kanban", flex: 1 },
-      Workflows: { type: "leaf", id: "workflows", panel: "workflows", flex: 1 },
       Review: { type: "split", direction: "horizontal", flex: 1, children: [{ type: "split", direction: "vertical", flex: 40, children: [{ type: "leaf", id: "chat", panel: "chat", flex: 70 }, { type: "leaf", id: "git", panel: "git", flex: 30 }] }, { type: "leaf", id: "review", panel: "review", flex: 60 }] },
     },
   };

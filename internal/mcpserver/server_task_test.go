@@ -14,12 +14,20 @@ import (
 func (s *MCPServerSuite) TestListTools() {
 	res, err := s.session.ListTools(s.ctx, nil)
 	require.NoError(s.T(), err)
-	require.Len(s.T(), res.Tools, 32) // 14 base + 2 playground + 2 shortcut + 12 quality + 2 rename
+	require.Len(s.T(), res.Tools, 40)
 
 	names := make(map[string]bool)
 	for _, t := range res.Tools {
 		names[t.Name] = true
 	}
+	require.True(s.T(), names["create_automation"])
+	require.True(s.T(), names["list_automations"])
+	require.True(s.T(), names["get_automation"])
+	require.True(s.T(), names["update_automation"])
+	require.True(s.T(), names["delete_automation"])
+	require.True(s.T(), names["run_automation_now"])
+	require.True(s.T(), names["list_automation_runs"])
+	require.True(s.T(), names["get_automation_run"])
 	require.True(s.T(), names["schedule_task"])
 	require.True(s.T(), names["list_tasks"])
 	require.True(s.T(), names["show_task"])
@@ -50,6 +58,37 @@ func (s *MCPServerSuite) TestListTools() {
 	require.True(s.T(), names["quality_c4"])
 	require.True(s.T(), names["quality_complexity"])
 	require.True(s.T(), names["quality_clones"])
+}
+
+// --- create_automation ---
+
+func (s *MCPServerSuite) TestCreateAutomationSuccess() {
+	s.httpClient.doFunc = func(req *http.Request) (*http.Response, error) {
+		require.Equal(s.T(), "POST", req.Method)
+		require.Contains(s.T(), req.URL.String(), "/api/automations")
+		body, _ := io.ReadAll(req.Body)
+		var payload map[string]any
+		require.NoError(s.T(), json.Unmarshal(body, &payload))
+		require.Equal(s.T(), "daily", payload["name"])
+		require.Equal(s.T(), "/repo", payload["workdir"])
+		require.Equal(s.T(), "codex", payload["harness"])
+		require.Equal(s.T(), "gpt-5", payload["model"])
+		require.Equal(s.T(), "test-channel", payload["channel_id"])
+		return jsonResponse(http.StatusCreated, `{"id":42}`), nil
+	}
+
+	text, isError := s.callTool("create_automation", map[string]any{
+		"name":     "daily",
+		"workdir":  "/repo",
+		"schedule": "0 9 * * *",
+		"type":     "cron",
+		"prompt":   "check standup",
+		"harness":  "codex",
+		"model":    "gpt-5",
+	})
+	require.False(s.T(), isError)
+	require.Contains(s.T(), text, "Automation created successfully")
+	require.Contains(s.T(), text, "ID: 42")
 }
 
 // --- schedule_task ---

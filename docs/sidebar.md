@@ -115,7 +115,7 @@ The dropdown is a positioned overlay that closes on outside click (left mousedow
 The DM channel is always pinned at the top of the channel list:
 - Identified by `name === "dm"` and no `parent_id`
 - Created automatically on first load if it does not exist (`ensureChannel`)
-- Auto-selected on first load if no channel is selected and no hash is present
+- Not auto-selected on first load; the app opens on the global Automations surface unless a hash selects a channel/thread
 - Cannot be deleted (excluded from context menu delete option)
 - Cannot be selected in batch selection mode
 
@@ -172,7 +172,7 @@ branch — the worktree opens as its own thread under that channel.
 
 ![A worktree thread (git-branch icon) nested under its parent channel in the sidebar, opened in its own isolated workspace](static/images/features/worktree.png)
 
-Threads are listed below their parent channel, indented with a tree connector line. Threads can contain sub-threads (e.g. scheduled task threads), forming a 3-level hierarchy.
+Threads are listed below their parent channel, indented with a tree connector line. Threads can contain sub-threads (e.g. automation run threads), forming a 3-level hierarchy.
 
 ### Visual Elements
 
@@ -180,8 +180,8 @@ Threads are listed below their parent channel, indented with a tree connector li
 |---------|-------------|
 | Tree connector | SVG with vertical line and horizontal branch at 50% height. Last thread's vertical line stops at 50%. Positioned at 16px left offset. Z-index 1 to stay above hover backgrounds. |
 | Worktree icon | Git branch SVG icon (`colors.active`) for worktree threads. |
-| Task thread icon | Clock SVG icon (`colors.textDim`) for scheduled task threads (detected by `task #` name prefix). |
-| Ephemeral icon | Undo-arrow SVG icon (60% opacity) for ephemeral task threads (detected by `[ephemeral]` prefix). |
+| Automation thread icon | Clock SVG icon (`colors.textDim`) for automation run threads (currently detected by the legacy `task #` name prefix). |
+| Ephemeral icon | Undo-arrow SVG icon (60% opacity) for ephemeral automation threads (detected by `[ephemeral]` prefix). |
 | Thread name | Truncated with ellipsis. Task thread names have emoji prefixes (`🧵`, `⏱`) stripped for display. Falls back to thread ID. |
 | Status pills | Same set as channels: `rev` for an open review session and `ask` when an agent is parked on an `AskUserQuestion` card. |
 | Status indicator | Green dot when `container_running` or `agent_running`, positioned at the right edge. |
@@ -232,17 +232,27 @@ Only shown when `updateStatus?.available` is true. The button text and behavior 
 
 The button includes a download icon (arrow into tray).
 
-### Kanban Button
-
-- Board icon + "Kanban" text
-- Click opens the [Kanban panel](kanban.md) as an overlay
-- `colors.textDim` text, brightens on hover
-
 ### Settings Button
 
 - Gear icon + "Settings" text
 - Click opens the [Settings panel](settings.md)
 - Keyboard shortcut: `Cmd+,` (handled at the app level)
+- `colors.textDim` text, brightens on hover
+
+### Automations Button
+
+- Clock icon + "Automations" text
+- Click opens the global automations panel
+- `colors.textDim` text, brightens on hover
+
+### Workflows Button
+
+The Workflows footer button is hidden in the default v1 app surface. It only renders when an integration explicitly passes an `onOpenWorkflows` handler.
+
+### Containers Button
+
+- Cube icon + "Containers" text
+- Click opens the containers panel
 - `colors.textDim` text, brightens on hover
 
 ### README Button
@@ -259,6 +269,6 @@ The app title bar updates based on the selected channel/thread (handled in `App.
 
 | Selection | Title |
 |-----------|-------|
-| None | `Loop` |
-| Channel | `<channel-name> - Loop` |
-| Thread | `<parent-name> > <thread-name> - Loop` |
+| None | `Cloude Routines` |
+| Channel | `<channel-name> — Cloude Routines` |
+| Thread | `<parent-name> › <thread-name> — Cloude Routines` |

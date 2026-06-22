@@ -8,9 +8,8 @@ import {
   deleteTask,
   fetchTaskRuns,
   runTaskNow,
-  fetchWorkflows,
 } from "../../api/loopApi";
-import type { ScheduledTask, TaskRunLog, WorkflowDef } from "../../api/loopApi";
+import type { ScheduledTask, TaskRunLog } from "../../api/loopApi";
 import { timeAgo, nextRunLabel, TYPE_COLORS, defaultScheduleForType } from "../../utils/taskUtils";
 import { TaskScheduleField, type TaskType } from "./TaskScheduleField";
 
@@ -37,36 +36,33 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
   const [editing, setEditing] = useState(false);
   const draggingRef = useRef(false);
 
-  // Workflow definitions (loaded once for both create and edit forms).
-  const [workflows, setWorkflows] = useState<WorkflowDef[]>([]);
-
   // Create form state
+  const [newName, setNewName] = useState("");
+  const [newDescription, setNewDescription] = useState("");
   const [newSchedule, setNewSchedule] = useState("*/30 * * * *");
   const [newType, setNewType] = useState<TaskType>("cron");
-  const [newMode, setNewMode] = useState<"prompt" | "workflow">("prompt");
   const [newPrompt, setNewPrompt] = useState("");
-  const [newWorkflowName, setNewWorkflowName] = useState("");
-  const [newWorkflowInputs, setNewWorkflowInputs] = useState<Record<string, string>>({});
   const [newWorktree, setNewWorktree] = useState(false);
   const [newOriginBranch, setNewOriginBranch] = useState("");
   const [newUpdateBeforeRun, setNewUpdateBeforeRun] = useState(false);
   const [newAutoDelete, setNewAutoDelete] = useState(0);
   const [newHarness, setNewHarness] = useState(DEFAULT_HARNESS);
   const [newHarnessProfile, setNewHarnessProfile] = useState("");
+  const [newModel, setNewModel] = useState("");
 
   // Edit form state
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
   const [editSchedule, setEditSchedule] = useState("");
   const [editType, setEditType] = useState<TaskType>("cron");
-  const [editMode, setEditMode] = useState<"prompt" | "workflow">("prompt");
   const [editPrompt, setEditPrompt] = useState("");
-  const [editWorkflowName, setEditWorkflowName] = useState("");
-  const [editWorkflowInputs, setEditWorkflowInputs] = useState<Record<string, string>>({});
   const [editWorktree, setEditWorktree] = useState(false);
   const [editOriginBranch, setEditOriginBranch] = useState("");
   const [editUpdateBeforeRun, setEditUpdateBeforeRun] = useState(false);
   const [editAutoDelete, setEditAutoDelete] = useState(0);
   const [editHarness, setEditHarness] = useState(DEFAULT_HARNESS);
   const [editHarnessProfile, setEditHarnessProfile] = useState("");
+  const [editModel, setEditModel] = useState("");
   const [runningNow, setRunningNow] = useState(false);
 
   const loadTasks = useCallback(async () => {
@@ -92,10 +88,6 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
   }, [loadTasks]);
 
   useEffect(() => {
-    fetchWorkflows(channelId).then(setWorkflows).catch(() => { /* ignore */ });
-  }, [channelId]);
-
-  useEffect(() => {
     if (selectedId != null) loadRuns(selectedId);
   }, [selectedId, loadRuns]);
 
@@ -119,33 +111,40 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
   const handleCreate = useCallback(async () => {
     try {
       await createTask({
+        name: newName.trim(),
+        description: newDescription.trim(),
         channel_id: channelId,
         schedule: newType === "manual" ? "" : newSchedule,
         type: newType,
-        prompt: newMode === "workflow" ? "" : newPrompt,
-        workflow_name: newMode === "workflow" ? newWorkflowName : "",
-        workflow_inputs: newMode === "workflow" ? JSON.stringify(newWorkflowInputs) : "",
+        prompt: newPrompt,
+        workflow_name: "",
+        workflow_inputs: "",
         worktree: newWorktree,
         origin_branch: newOriginBranch || undefined,
         update_before_run: newUpdateBeforeRun,
         auto_delete_sec: newAutoDelete,
         harness: newHarness || undefined,
         harness_profile: newHarnessProfile.trim() || undefined,
+        model: newModel.trim() || undefined,
       });
       setShowCreate(false);
+      setNewName("");
+      setNewDescription("");
+      setNewSchedule("*/30 * * * *");
+      setNewType("cron");
       setNewPrompt("");
-      setNewWorkflowName("");
-      setNewWorkflowInputs({});
-      setNewMode("prompt");
+      setNewWorktree(false);
       setNewOriginBranch("");
       setNewUpdateBeforeRun(false);
+      setNewAutoDelete(0);
       setNewHarness(DEFAULT_HARNESS);
       setNewHarnessProfile("");
+      setNewModel("");
       loadTasks();
     } catch {
       /* ignore */
     }
-  }, [channelId, newSchedule, newType, newMode, newPrompt, newWorkflowName, newWorkflowInputs, newWorktree, newOriginBranch, newUpdateBeforeRun, newAutoDelete, newHarness, newHarnessProfile, loadTasks]);
+  }, [channelId, newName, newDescription, newSchedule, newType, newPrompt, newWorktree, newOriginBranch, newUpdateBeforeRun, newAutoDelete, newHarness, newHarnessProfile, newModel, loadTasks]);
 
   const handleToggle = useCallback(
     async (task: ScheduledTask) => {
@@ -189,23 +188,18 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
   );
 
   const startEdit = useCallback((task: ScheduledTask) => {
+    setEditName(task.name || "");
+    setEditDescription(task.description || "");
     setEditSchedule(task.schedule);
     setEditType(task.type);
     setEditPrompt(task.prompt);
-    const isWorkflow = !!task.workflow_name;
-    setEditMode(isWorkflow ? "workflow" : "prompt");
-    setEditWorkflowName(task.workflow_name || "");
-    let parsedInputs: Record<string, string> = {};
-    if (task.workflow_inputs) {
-      try { parsedInputs = JSON.parse(task.workflow_inputs); } catch { /* ignore */ }
-    }
-    setEditWorkflowInputs(parsedInputs);
     setEditWorktree(task.worktree);
     setEditOriginBranch(task.origin_branch || "");
     setEditUpdateBeforeRun(task.update_before_run);
     setEditAutoDelete(task.auto_delete_sec);
     setEditHarness(task.harness || DEFAULT_HARNESS);
     setEditHarnessProfile(task.harness_profile || "");
+    setEditModel(task.model || "");
     setEditing(true);
   }, []);
 
@@ -213,24 +207,27 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
     if (selectedId == null) return;
     try {
       await updateTask(selectedId, {
+        name: editName.trim(),
+        description: editDescription.trim(),
         schedule: editType === "manual" ? "" : editSchedule,
         type: editType,
-        prompt: editMode === "workflow" ? "" : editPrompt,
-        workflow_name: editMode === "workflow" ? editWorkflowName : "",
-        workflow_inputs: editMode === "workflow" ? JSON.stringify(editWorkflowInputs) : "",
+        prompt: editPrompt,
+        workflow_name: "",
+        workflow_inputs: "",
         worktree: editWorktree,
         origin_branch: editOriginBranch || undefined,
         update_before_run: editUpdateBeforeRun,
         auto_delete_sec: editAutoDelete,
         harness: editHarness || undefined,
         harness_profile: editHarnessProfile.trim(),
+        model: editModel.trim(),
       });
       setEditing(false);
       loadTasks();
     } catch {
       /* ignore */
     }
-  }, [selectedId, editSchedule, editType, editMode, editPrompt, editWorkflowName, editWorkflowInputs, editWorktree, editOriginBranch, editUpdateBeforeRun, editAutoDelete, editHarness, editHarnessProfile, loadTasks]);
+  }, [selectedId, editName, editDescription, editSchedule, editType, editPrompt, editWorktree, editOriginBranch, editUpdateBeforeRun, editAutoDelete, editHarness, editHarnessProfile, editModel, loadTasks]);
 
   // Resizable divider
   const onMouseDown = useCallback(() => {
@@ -282,25 +279,26 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
     color: colors.text,
   };
 
-  const selectedNewWorkflow = workflows.find((w) => w.name === newWorkflowName);
   // "once" needs a picked time; manual/cron/interval don't gate on schedule.
   const newScheduleOk = newType !== "once" || !!newSchedule;
-  const newCanSubmit = (newMode === "workflow" ? !!newWorkflowName : !!newPrompt.trim()) && newScheduleOk;
-
-  const onSelectNewWorkflow = (name: string) => {
-    setNewWorkflowName(name);
-    const def = workflows.find((w) => w.name === name);
-    const seeded: Record<string, string> = {};
-    if (def?.inputs) {
-      for (const [k, v] of Object.entries(def.inputs)) {
-        seeded[k] = v.default ?? "";
-      }
-    }
-    setNewWorkflowInputs(seeded);
-  };
+  const newCanSubmit = !!newPrompt.trim() && newScheduleOk;
 
   const renderCreateForm = () => (
     <div style={{ padding: 8, borderBottom: `1px solid ${colors.border}`, display: "flex", flexDirection: "column", gap: 6 }}>
+      <input
+        type="text"
+        placeholder="Name"
+        value={newName}
+        onChange={(e) => setNewName(e.target.value)}
+        style={inputStyle}
+      />
+      <input
+        type="text"
+        placeholder="Description"
+        value={newDescription}
+        onChange={(e) => setNewDescription(e.target.value)}
+        style={inputStyle}
+      />
       <div style={{ display: "flex", gap: 6 }}>
         <select value={newType} onChange={(e) => { const t = e.target.value as TaskType; setNewType(t); setNewSchedule(defaultScheduleForType(t)); }} style={{ ...selectStyle, flex: 1 }}>
           <option value="cron">Cron</option>
@@ -323,55 +321,21 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
           onChange={(e) => setNewHarnessProfile(e.target.value)}
           style={{ ...inputStyle, flex: 1 }}
         />
-      </div>
-      <div style={{ display: "flex", gap: 4 }}>
-        <button
-          onClick={() => setNewMode("prompt")}
-          style={{ ...btnSecondaryStyle, padding: "2px 8px", fontSize: 11, background: newMode === "prompt" ? colors.surface : "transparent", color: newMode === "prompt" ? colors.text : colors.textDim }}
-        >
-          Prompt
-        </button>
-        <button
-          onClick={() => setNewMode("workflow")}
-          disabled={workflows.length === 0}
-          title={workflows.length === 0 ? "No workflows defined" : ""}
-          style={{ ...btnSecondaryStyle, padding: "2px 8px", fontSize: 11, background: newMode === "workflow" ? colors.surface : "transparent", color: newMode === "workflow" ? colors.text : colors.textDim, opacity: workflows.length === 0 ? 0.5 : 1 }}
-        >
-          Workflow
-        </button>
-      </div>
-      {newMode === "prompt" ? (
-        <textarea
-          placeholder="Task prompt..."
-          value={newPrompt}
-          onChange={(e) => setNewPrompt(e.target.value)}
-          rows={3}
-          style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }}
+        <input
+          type="text"
+          placeholder="Model"
+          value={newModel}
+          onChange={(e) => setNewModel(e.target.value)}
+          style={{ ...inputStyle, flex: 1 }}
         />
-      ) : (
-        <>
-          <select
-            value={newWorkflowName}
-            onChange={(e) => onSelectNewWorkflow(e.target.value)}
-            style={selectStyle}
-          >
-            <option value="">Select workflow...</option>
-            {workflows.map((w) => (
-              <option key={w.name} value={w.name}>{w.name}</option>
-            ))}
-          </select>
-          {selectedNewWorkflow?.inputs && Object.entries(selectedNewWorkflow.inputs).map(([key, def]) => (
-            <input
-              key={key}
-              type="text"
-              placeholder={def.description ? `${key} — ${def.description}` : key}
-              value={newWorkflowInputs[key] ?? ""}
-              onChange={(e) => setNewWorkflowInputs((prev) => ({ ...prev, [key]: e.target.value }))}
-              style={inputStyle}
-            />
-          ))}
-        </>
-      )}
+      </div>
+      <textarea
+        placeholder="Prompt..."
+        value={newPrompt}
+        onChange={(e) => setNewPrompt(e.target.value)}
+        rows={3}
+        style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }}
+      />
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         {allowWorktree && (
           <label style={{ display: "flex", alignItems: "center", gap: 4, color: colors.textDim, fontSize: 11, cursor: "pointer" }}>
@@ -479,8 +443,13 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
             whiteSpace: "nowrap",
           }}
         >
-          {task.workflow_name ? `workflow: ${task.workflow_name}` : task.prompt}
+          {task.name || task.prompt}
         </div>
+        {task.description && (
+          <div style={{ color: colors.textDim, fontSize: 10, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {task.description}
+          </div>
+        )}
         {task.enabled && task.type !== "manual" && (
           <div style={{ color: colors.textDim, fontSize: 10 }}>
             Next: {nextRunLabel(task.next_run_at)}
@@ -494,27 +463,29 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
     if (!selectedTask) {
       return (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: colors.textDim, fontSize: 13 }}>
-          Select a task to view details
+          Select an automation to view details
         </div>
       );
     }
 
     if (editing) {
-      const selectedEditWorkflow = workflows.find((w) => w.name === editWorkflowName);
-      const onSelectEditWorkflow = (name: string) => {
-        setEditWorkflowName(name);
-        const def = workflows.find((w) => w.name === name);
-        const seeded: Record<string, string> = {};
-        if (def?.inputs) {
-          for (const [k, v] of Object.entries(def.inputs)) {
-            seeded[k] = editWorkflowInputs[k] ?? v.default ?? "";
-          }
-        }
-        setEditWorkflowInputs(seeded);
-      };
       return (
         <div style={{ flex: 1, overflowY: "auto", padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: colors.text }}>Edit Task #{selectedTask.id}</div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: colors.text }}>Edit Automation #{selectedTask.id}</div>
+          <input
+            type="text"
+            placeholder="Name"
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            style={inputStyle}
+          />
+          <input
+            type="text"
+            placeholder="Description"
+            value={editDescription}
+            onChange={(e) => setEditDescription(e.target.value)}
+            style={inputStyle}
+          />
           <div style={{ display: "flex", gap: 6 }}>
             <select value={editType} onChange={(e) => { const t = e.target.value as TaskType; setEditType(t); setEditSchedule(defaultScheduleForType(t)); }} style={{ ...selectStyle, flex: 1 }}>
               <option value="cron">Cron</option>
@@ -537,54 +508,20 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
               onChange={(e) => setEditHarnessProfile(e.target.value)}
               style={{ ...inputStyle, flex: 1 }}
             />
-          </div>
-          <div style={{ display: "flex", gap: 4 }}>
-            <button
-              onClick={() => setEditMode("prompt")}
-              style={{ ...btnSecondaryStyle, padding: "2px 8px", fontSize: 11, background: editMode === "prompt" ? colors.surface : "transparent", color: editMode === "prompt" ? colors.text : colors.textDim }}
-            >
-              Prompt
-            </button>
-            <button
-              onClick={() => setEditMode("workflow")}
-              disabled={workflows.length === 0}
-              title={workflows.length === 0 ? "No workflows defined" : ""}
-              style={{ ...btnSecondaryStyle, padding: "2px 8px", fontSize: 11, background: editMode === "workflow" ? colors.surface : "transparent", color: editMode === "workflow" ? colors.text : colors.textDim, opacity: workflows.length === 0 ? 0.5 : 1 }}
-            >
-              Workflow
-            </button>
-          </div>
-          {editMode === "prompt" ? (
-            <textarea
-              value={editPrompt}
-              onChange={(e) => setEditPrompt(e.target.value)}
-              rows={5}
-              style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }}
+            <input
+              type="text"
+              placeholder="Model"
+              value={editModel}
+              onChange={(e) => setEditModel(e.target.value)}
+              style={{ ...inputStyle, flex: 1 }}
             />
-          ) : (
-            <>
-              <select
-                value={editWorkflowName}
-                onChange={(e) => onSelectEditWorkflow(e.target.value)}
-                style={selectStyle}
-              >
-                <option value="">Select workflow...</option>
-                {workflows.map((w) => (
-                  <option key={w.name} value={w.name}>{w.name}</option>
-                ))}
-              </select>
-              {selectedEditWorkflow?.inputs && Object.entries(selectedEditWorkflow.inputs).map(([key, def]) => (
-                <input
-                  key={key}
-                  type="text"
-                  placeholder={def.description ? `${key} — ${def.description}` : key}
-                  value={editWorkflowInputs[key] ?? ""}
-                  onChange={(e) => setEditWorkflowInputs((prev) => ({ ...prev, [key]: e.target.value }))}
-                  style={inputStyle}
-                />
-              ))}
-            </>
-          )}
+          </div>
+          <textarea
+            value={editPrompt}
+            onChange={(e) => setEditPrompt(e.target.value)}
+            rows={5}
+            style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }}
+          />
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             {allowWorktree && (
               <label style={{ display: "flex", alignItems: "center", gap: 4, color: colors.textDim, fontSize: 11, cursor: "pointer" }}>
@@ -622,10 +559,10 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
 
     return (
       <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-        {/* Task header */}
+        {/* Automation header */}
         <div style={{ padding: 12, borderBottom: `1px solid ${colors.border}`, display: "flex", flexDirection: "column", gap: 6, maxHeight: "50%", overflowY: "auto", flexShrink: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: colors.text }}>Task #{selectedTask.id}</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: colors.text }}>{selectedTask.name || `Automation #${selectedTask.id}`}</span>
             <span
               style={{
                 padding: "1px 5px",
@@ -676,22 +613,19 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
           <div style={{ color: colors.textDim, fontSize: 11 }}>
             Harness: {taskHarnessLabel(selectedTask)}
           </div>
-          {selectedTask.workflow_name ? (
-            <>
-              <div style={{ color: colors.text, fontSize: 12 }}>
-                <span style={{ color: colors.active, fontWeight: 600 }}>Workflow:</span> {selectedTask.workflow_name}
-              </div>
-              {selectedTask.workflow_inputs && selectedTask.workflow_inputs !== "{}" && (
-                <div style={{ color: colors.textDim, fontSize: 11, fontFamily: "monospace", whiteSpace: "pre-wrap" }}>
-                  Inputs: {selectedTask.workflow_inputs}
-                </div>
-              )}
-            </>
-          ) : (
-            <div style={{ color: colors.text, fontSize: 12, whiteSpace: "pre-wrap" }}>
-              {selectedTask.prompt}
+          {selectedTask.model && (
+            <div style={{ color: colors.textDim, fontSize: 11 }}>
+              Model: {selectedTask.model}
             </div>
           )}
+          {selectedTask.description && (
+            <div style={{ color: colors.textDim, fontSize: 11 }}>
+              {selectedTask.description}
+            </div>
+          )}
+          <div style={{ color: colors.text, fontSize: 12, whiteSpace: "pre-wrap" }}>
+            {selectedTask.prompt}
+          </div>
           {selectedTask.enabled && selectedTask.type !== "manual" && (
             <div style={{ color: colors.textDim, fontSize: 11 }}>
               Next run: {nextRunLabel(selectedTask.next_run_at)}
@@ -781,7 +715,7 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
 
   return (
     <div data-testid="tasks-panel" style={{ display: "flex", flex: 1, height: "100%", overflow: "hidden", zoom: fontSizes.panels / 12 }}>
-      {/* Left: task list */}
+      {/* Left: automation list */}
       <div
         style={{
           width: listWidth,
@@ -794,7 +728,7 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
       >
         <div style={{ padding: "6px 8px", borderBottom: `1px solid ${colors.border}`, display: "flex", alignItems: "center", gap: 6 }}>
           <span style={{ fontSize: 12, color: colors.textDim, flex: 1 }}>
-            {tasks.length} task{tasks.length !== 1 ? "s" : ""}
+            {tasks.length} automation{tasks.length !== 1 ? "s" : ""}
           </span>
           <button
             onClick={() => setShowCreate(!showCreate)}
@@ -819,7 +753,7 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
           {tasks.map((t) => renderTaskRow(t))}
           {tasks.length === 0 && !showCreate && (
             <div style={{ padding: 16, color: colors.textDim, fontSize: 12, textAlign: "center" }}>
-              No scheduled tasks
+              No automations
             </div>
           )}
         </div>

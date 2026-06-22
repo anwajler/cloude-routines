@@ -55,6 +55,22 @@ type IncomingMessage struct {
 	// the same channel. Higher wins; ties broken by id ASC (insertion order).
 	// Default 0 — the interrupt path bumps to MaxQueuedPriority+1.
 	Priority int
+	// Harness metadata is optional per-message routing for local/API chat runs.
+	// Empty values preserve the configured default harness behavior.
+	Harness        string
+	HarnessProfile string
+	Model          string
+}
+
+// MessageRunOptions carries optional execution metadata for local/API chat
+// messages. It is separate from IncomingMessage so REST/MCP adapters can pass
+// execution choices without constructing the full bot event shape.
+type MessageRunOptions struct {
+	Mode           string
+	Priority       int
+	Harness        string
+	HarnessProfile string
+	Model          string
 }
 
 // OutgoingMessage to the chat platform.

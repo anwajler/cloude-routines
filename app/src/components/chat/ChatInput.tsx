@@ -202,6 +202,32 @@ const LOOP_COMMANDS: CommandDef[] = [
 
 export type SendMode = "queue" | "interrupt";
 const SEND_MODE_KEY = "loop-send-mode";
+const CHAT_HARNESS_KEY = "loop-chat-harness";
+const CHAT_HARNESS_PROFILE_KEY = "loop-chat-harness-profile";
+const CHAT_MODEL_KEY = "loop-chat-model";
+const CHAT_HARNESS_OPTIONS = [
+  { value: "", label: "Default" },
+  { value: "claude", label: "Claude" },
+  { value: "codex", label: "Codex CLI" },
+  { value: "opencode", label: "OpenCode" },
+  { value: "pi", label: "Pi" },
+  { value: "exec", label: "Exec" },
+];
+
+function modelPlaceholder(harness: string): string {
+  switch (harness) {
+    case "claude":
+      return "claude-sonnet-4-6";
+    case "codex":
+      return "gpt-5-codex";
+    case "opencode":
+      return "provider/model";
+    case "pi":
+      return "model";
+    default:
+      return "config model";
+  }
+}
 
 export interface ChatInputProps {
   channelId: string;
@@ -253,6 +279,9 @@ export function ChatInput({ channelId, messages, roots, isRunning, mode, setMode
   const [filteredShortcuts, setFilteredShortcuts] = useState<PromptShortcut[]>([]);
   const [shortcutSelectedIdx, setShortcutSelectedIdx] = useState(0);
   const [sendMode, setSendMode] = useState<SendMode>(() => (storageGetJSON<string>(SEND_MODE_KEY) as SendMode) || "queue");
+  const [chatHarness, setChatHarness] = useState(() => storageGetJSON<string>(CHAT_HARNESS_KEY) ?? "");
+  const [chatHarnessProfile, setChatHarnessProfile] = useState(() => storageGetJSON<string>(CHAT_HARNESS_PROFILE_KEY) ?? "");
+  const [chatModel, setChatModel] = useState(() => storageGetJSON<string>(CHAT_MODEL_KEY) ?? "");
   const [showSendMenu, setShowSendMenu] = useState(false);
   // Optimistic stop: flip to true on stop press, so the UI updates instantly
   // without waiting for the backend round-trip. Reset when isRunning prop changes.
@@ -352,6 +381,24 @@ export function ChatInput({ channelId, messages, roots, isRunning, mode, setMode
     setShowSendMenu(false);
   }, []);
 
+  useEffect(() => {
+    storageSetJSON(CHAT_HARNESS_KEY, chatHarness);
+  }, [chatHarness]);
+
+  useEffect(() => {
+    storageSetJSON(CHAT_HARNESS_PROFILE_KEY, chatHarnessProfile);
+  }, [chatHarnessProfile]);
+
+  useEffect(() => {
+    storageSetJSON(CHAT_MODEL_KEY, chatModel);
+  }, [chatModel]);
+
+  const chatRunOptions = useCallback(() => ({
+    harness: chatHarness || undefined,
+    harness_profile: chatHarnessProfile.trim() || undefined,
+    model: chatModel.trim() || undefined,
+  }), [chatHarness, chatHarnessProfile, chatModel]);
+
   const isLoopCommand = useCallback((t: string) => t.trimStart().startsWith("/loop"), []);
 
   const handlePaste = useCallback(async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -409,23 +456,23 @@ export function ChatInput({ channelId, messages, roots, isRunning, mode, setMode
         // `resolveAsk` already inserts the message, so skip the regular
         // sendMessage call here.
         if (hasPendingAskUser) {
-          await resolveAsk(channelId, "answer", content, mode);
+          await resolveAsk(channelId, "answer", content, mode, chatRunOptions());
         } else if (hasPendingExitPlan) {
           // When the channel is parked on an ExitPlanMode card, route the send
           // through `resolvePlan(deny, prompt)` so the backend clears the park
           // flag, inserts the user's text as a priority-bumped continuation,
           // and resumes the drain. `resolvePlan` already inserts the message,
           // so skip the regular sendMessage call here.
-          await resolvePlan(channelId, "deny", content, mode);
+          await resolvePlan(channelId, "deny", content, mode, chatRunOptions());
         } else if (pendingGateReqId) {
           // When a gate approval popup is pending, auto-deny it and force
           // interrupt — same shape as ApprovalCard's "Deny with prompt".
           await resolveGateApproval(pendingGateReqId, "deny");
-          await sendMessage(channelId, content, mode, true);
+          await sendMessage(channelId, content, mode, true, chatRunOptions());
         } else {
           const effectiveMode = overrideMode ?? sendMode;
           const interrupt = effectiveIsRunning && effectiveMode === "interrupt";
-          await sendMessage(channelId, content, mode, interrupt || undefined);
+          await sendMessage(channelId, content, mode, interrupt || undefined, chatRunOptions());
         }
       }
       // Push to history.
@@ -443,7 +490,7 @@ export function ChatInput({ channelId, messages, roots, isRunning, mode, setMode
       // Re-focus after React re-enables the textarea on the next render.
       requestAnimationFrame(() => inputRef.current?.focus());
     }
-  }, [channelId, text, sending, mode, isLoopCommand, effectiveIsRunning, sendMode, quotedMessage, onClearQuote, onDismissCards, pendingGateReqId, hasPendingExitPlan, hasPendingAskUser]);
+  }, [channelId, text, sending, mode, isLoopCommand, effectiveIsRunning, sendMode, quotedMessage, onClearQuote, onDismissCards, pendingGateReqId, hasPendingExitPlan, hasPendingAskUser, chatRunOptions]);
 
   const updateCommandDropdown = useCallback((val: string) => {
     const trimmed = val.trimStart();
@@ -509,9 +556,9 @@ export function ChatInput({ channelId, messages, roots, isRunning, mode, setMode
     try {
       if (pendingGateReqId) {
         await resolveGateApproval(pendingGateReqId, "deny");
-        await sendMessage(channelId, composed, mode, true);
+        await sendMessage(channelId, composed, mode, true, chatRunOptions());
       } else {
-        await sendMessage(channelId, composed, mode);
+        await sendMessage(channelId, composed, mode, undefined, chatRunOptions());
       }
       historyRef.current.push(composed);
       historyIdxRef.current = -1;
@@ -522,7 +569,7 @@ export function ChatInput({ channelId, messages, roots, isRunning, mode, setMode
       setSending(false);
       requestAnimationFrame(() => inputRef.current?.focus());
     }
-  }, [channelId, mode, onDismissCards, onSent, pendingGateReqId]);
+  }, [channelId, mode, onDismissCards, onSent, pendingGateReqId, chatRunOptions]);
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -887,7 +934,7 @@ export function ChatInput({ channelId, messages, roots, isRunning, mode, setMode
         rows={3}
         disabled={sending}
       />
-      <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", flexWrap: "wrap" }}>
       {shortcuts.length > 0 && (
         <button
           style={{
@@ -921,7 +968,72 @@ export function ChatInput({ channelId, messages, roots, isRunning, mode, setMode
           #
         </button>
       )}
-      <div style={{ flex: 1 }} />
+      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flexShrink: 1 }}>
+        <select
+          value={chatHarness}
+          onChange={(e) => setChatHarness(e.target.value)}
+          title="Agent harness"
+          style={{
+            height: 28,
+            maxWidth: 118,
+            background: "transparent",
+            border: `1px solid ${colors.border}`,
+            borderRadius: 8,
+            color: colors.textDim,
+            fontFamily: fonts.mono,
+            fontSize: 11,
+            outline: "none",
+            padding: "0 6px",
+          }}
+        >
+          {CHAT_HARNESS_OPTIONS.map((h) => (
+            <option key={h.value || "default"} value={h.value}>
+              {h.label}
+            </option>
+          ))}
+        </select>
+        <input
+          type="text"
+          value={chatModel}
+          onChange={(e) => setChatModel(e.target.value)}
+          placeholder={modelPlaceholder(chatHarness)}
+          title="Model override"
+          style={{
+            height: 28,
+            width: 150,
+            minWidth: 90,
+            background: "transparent",
+            border: `1px solid ${colors.border}`,
+            borderRadius: 8,
+            color: colors.text,
+            fontFamily: fonts.mono,
+            fontSize: 11,
+            outline: "none",
+            padding: "0 8px",
+          }}
+        />
+        <input
+          type="text"
+          value={chatHarnessProfile}
+          onChange={(e) => setChatHarnessProfile(e.target.value)}
+          placeholder="profile"
+          title="Harness profile"
+          style={{
+            height: 28,
+            width: 92,
+            minWidth: 72,
+            background: "transparent",
+            border: `1px solid ${colors.border}`,
+            borderRadius: 8,
+            color: colors.text,
+            fontFamily: fonts.mono,
+            fontSize: 11,
+            outline: "none",
+            padding: "0 8px",
+          }}
+        />
+      </div>
+      <div style={{ flex: 1, minWidth: 8 }} />
       <div style={modeStyles.pill}>
         <button
           style={{

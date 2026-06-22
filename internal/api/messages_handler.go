@@ -7,15 +7,45 @@ import (
 	"strings"
 	"time"
 
+	"github.com/radutopala/loop/internal/bot"
 	"github.com/radutopala/loop/internal/db"
 	"github.com/radutopala/loop/internal/events"
 )
 
 type sendMessageRequest struct {
-	ChannelID string `json:"channel_id"`
-	Content   string `json:"content"`
-	Mode      string `json:"mode,omitempty"`
-	Interrupt bool   `json:"interrupt,omitempty"`
+	ChannelID      string `json:"channel_id"`
+	Content        string `json:"content"`
+	Mode           string `json:"mode,omitempty"`
+	Interrupt      bool   `json:"interrupt,omitempty"`
+	Harness        string `json:"harness,omitempty"`
+	HarnessProfile string `json:"harness_profile,omitempty"`
+	Model          string `json:"model,omitempty"`
+}
+
+type incomingMessageWithOptionsHandler interface {
+	HandleIncomingMessageWithOptions(ctx context.Context, channelID, authorID, content string, opts bot.MessageRunOptions)
+}
+
+func dispatchIncomingMessage(handler IncomingMessageHandler, ctx context.Context, channelID, authorID, content string, opts bot.MessageRunOptions, forcePriority bool) {
+	if h, ok := handler.(incomingMessageWithOptionsHandler); ok {
+		h.HandleIncomingMessageWithOptions(ctx, channelID, authorID, content, opts)
+		return
+	}
+	if forcePriority || opts.Priority != 0 {
+		handler.HandleIncomingMessageWithPriority(ctx, channelID, authorID, content, opts.Mode, opts.Priority)
+		return
+	}
+	handler.HandleIncomingMessage(ctx, channelID, authorID, content, opts.Mode)
+}
+
+func sendMessageOptions(req sendMessageRequest, priority int) bot.MessageRunOptions {
+	return bot.MessageRunOptions{
+		Mode:           req.Mode,
+		Priority:       priority,
+		Harness:        req.Harness,
+		HarnessProfile: req.HarnessProfile,
+		Model:          req.Model,
+	}
 }
 
 func (s *Server) handleSendMessage(w http.ResponseWriter, r *http.Request) {
@@ -51,12 +81,12 @@ func (s *Server) handleSendMessage(w http.ResponseWriter, r *http.Request) {
 					prio = p + 1
 				}
 			}
-			s.msgHandler.HandleIncomingMessageWithPriority(context.Background(), req.ChannelID, "", req.Content, req.Mode, prio)
+			dispatchIncomingMessage(s.msgHandler, context.Background(), req.ChannelID, "", req.Content, sendMessageOptions(req, prio), true)
 			s.runCanceller.CancelActiveRun(req.ChannelID)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		s.msgHandler.HandleIncomingMessage(context.Background(), req.ChannelID, "", req.Content, req.Mode)
+		dispatchIncomingMessage(s.msgHandler, context.Background(), req.ChannelID, "", req.Content, sendMessageOptions(req, 0), false)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -132,17 +162,20 @@ const defaultMessageLimit = 50
 const maxMessageLimit = 200
 
 type messageResponse struct {
-	ID           int64     `json:"id"`
-	ChannelID    string    `json:"channel_id"`
-	MsgID        string    `json:"msg_id"`
-	AuthorID     string    `json:"author_id"`
-	AuthorName   string    `json:"author_name"`
-	Content      string    `json:"content"`
-	IsBot        bool      `json:"is_bot"`
-	IsProcessed  bool      `json:"is_processed"`
-	Priority     int       `json:"priority,omitempty"`
-	TriggerMsgID string    `json:"trigger_msg_id,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID             int64     `json:"id"`
+	ChannelID      string    `json:"channel_id"`
+	MsgID          string    `json:"msg_id"`
+	AuthorID       string    `json:"author_id"`
+	AuthorName     string    `json:"author_name"`
+	Content        string    `json:"content"`
+	IsBot          bool      `json:"is_bot"`
+	IsProcessed    bool      `json:"is_processed"`
+	Priority       int       `json:"priority,omitempty"`
+	Harness        string    `json:"harness,omitempty"`
+	HarnessProfile string    `json:"harness_profile,omitempty"`
+	Model          string    `json:"model,omitempty"`
+	TriggerMsgID   string    `json:"trigger_msg_id,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 type messagesListResponse struct {
@@ -152,17 +185,20 @@ type messagesListResponse struct {
 
 func toMessageResponse(m *db.Message) messageResponse {
 	return messageResponse{
-		ID:           m.ID,
-		ChannelID:    m.ChannelID,
-		MsgID:        m.MsgID,
-		AuthorID:     m.AuthorID,
-		AuthorName:   m.AuthorName,
-		Content:      m.Content,
-		IsBot:        m.IsBot,
-		IsProcessed:  m.IsProcessed,
-		Priority:     m.Priority,
-		TriggerMsgID: m.TriggerMsgID,
-		CreatedAt:    m.CreatedAt,
+		ID:             m.ID,
+		ChannelID:      m.ChannelID,
+		MsgID:          m.MsgID,
+		AuthorID:       m.AuthorID,
+		AuthorName:     m.AuthorName,
+		Content:        m.Content,
+		IsBot:          m.IsBot,
+		IsProcessed:    m.IsProcessed,
+		Priority:       m.Priority,
+		Harness:        m.Harness,
+		HarnessProfile: m.HarnessProfile,
+		Model:          m.Model,
+		TriggerMsgID:   m.TriggerMsgID,
+		CreatedAt:      m.CreatedAt,
 	}
 }
 

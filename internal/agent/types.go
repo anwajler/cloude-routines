@@ -19,6 +19,7 @@ type AgentRequest struct {
 	AgentID        string         `json:"agent_id,omitempty"`
 	Harness        string         `json:"harness,omitempty"`
 	HarnessProfile string         `json:"harness_profile,omitempty"`
+	Model          string         `json:"model,omitempty"`
 	// OnTurn is called for each assistant turn's text content during streaming.
 	// When set, the runner follows container logs in real-time instead of waiting
 	// for the container to exit. When nil, the runner uses the existing

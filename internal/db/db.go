@@ -218,7 +218,7 @@ func (s *SQLiteStore) withTx(ctx context.Context, fn func(tx *sql.Tx) error) err
 
 // Column lists for SELECT queries.
 const (
-	messageColumns = `id, chat_id, channel_id, msg_id, author_id, author_name, content, is_bot, is_processed, is_triggered, is_running, priority, mode, created_at, kind, chain_position, tool_use_id, tool_name, is_error, trigger_msg_id`
+	messageColumns = `id, chat_id, channel_id, msg_id, author_id, author_name, content, is_bot, is_processed, is_triggered, is_running, priority, mode, harness, harness_profile, model, created_at, kind, chain_position, tool_use_id, tool_name, is_error, trigger_msg_id`
 	taskColumns    = `id, channel_id, guild_id, schedule, type, prompt, enabled, next_run_at, created_at, updated_at, template_name, auto_delete_sec, thread_id, worktree, origin_branch, update_before_run, running, workflow_name, workflow_inputs, harness, harness_profile`
 )
 
@@ -289,6 +289,7 @@ func scanMessageRow(scanner rowScanner) (*Message, error) {
 		&msg.ID, &msg.ChatID, &msg.ChannelID, &msg.MsgID,
 		&msg.AuthorID, &msg.AuthorName, &msg.Content,
 		&isBot, &isProcessed, &isTriggered, &isRunning, &msg.Priority, &msg.Mode,
+		&msg.Harness, &msg.HarnessProfile, &msg.Model,
 		&msg.CreatedAt,
 		&kind, &msg.ChainPosition,
 		&msg.ToolUseID, &msg.ToolName, &isError,

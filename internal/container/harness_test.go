@@ -25,6 +25,22 @@ func TestResolveHarnessDefaultsToClaude(t *testing.T) {
 	require.Equal(t, "sonnet", h.Profile.Model)
 }
 
+func TestResolveHarnessRequestModelOverridesProfile(t *testing.T) {
+	cfg := &config.Config{
+		Harnesses: map[string]config.HarnessConfig{
+			"codex": {Type: "codex", Bin: "codex", Model: "gpt-5-codex"},
+		},
+	}
+
+	h, err := resolveHarness(cfg, &agent.AgentRequest{
+		Harness: "codex",
+		Model:   "gpt-5",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "codex", h.Adapter.Name())
+	require.Equal(t, "gpt-5", h.Profile.Model)
+}
+
 func TestCodexHarnessBuildCommand(t *testing.T) {
 	req := &agent.AgentRequest{
 		SystemPrompt: "system rules",

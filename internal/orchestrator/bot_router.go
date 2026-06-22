@@ -248,14 +248,26 @@ func (r *BotRouter) noBotErr(method, channelID string) error {
 // --- API message routing: route to channel's platform bot ---
 
 func (r *BotRouter) HandleIncomingMessage(ctx context.Context, channelID, authorID, content, mode string) {
-	if b := r.botForChannel(ctx, channelID); b != nil {
-		b.HandleIncomingMessage(ctx, channelID, authorID, content, mode)
-	}
+	r.HandleIncomingMessageWithOptions(ctx, channelID, authorID, content, bot.MessageRunOptions{Mode: mode})
 }
 
 func (r *BotRouter) HandleIncomingMessageWithPriority(ctx context.Context, channelID, authorID, content, mode string, priority int) {
+	r.HandleIncomingMessageWithOptions(ctx, channelID, authorID, content, bot.MessageRunOptions{Mode: mode, Priority: priority})
+}
+
+func (r *BotRouter) HandleIncomingMessageWithOptions(ctx context.Context, channelID, authorID, content string, opts bot.MessageRunOptions) {
 	if b := r.botForChannel(ctx, channelID); b != nil {
-		b.HandleIncomingMessageWithPriority(ctx, channelID, authorID, content, mode, priority)
+		if h, ok := b.(interface {
+			HandleIncomingMessageWithOptions(context.Context, string, string, string, bot.MessageRunOptions)
+		}); ok {
+			h.HandleIncomingMessageWithOptions(ctx, channelID, authorID, content, opts)
+			return
+		}
+		if opts.Priority != 0 {
+			b.HandleIncomingMessageWithPriority(ctx, channelID, authorID, content, opts.Mode, opts.Priority)
+			return
+		}
+		b.HandleIncomingMessage(ctx, channelID, authorID, content, opts.Mode)
 	}
 }
 

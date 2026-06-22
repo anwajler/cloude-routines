@@ -45,6 +45,9 @@ func resolveHarness(cfg *config.Config, req *agent.AgentRequest) (*resolvedHarne
 	if profile.Type == "" {
 		profile.Type = name
 	}
+	if req.Model != "" {
+		profile.Model = req.Model
+	}
 
 	adapter, err := harnessAdapter(profile.Type)
 	if err != nil {

@@ -62,13 +62,16 @@ type ReviewDiffEventData struct {
 // Priority is carried so the FE can render queue position ("1/3") — higher
 // priority runs before lower; bot messages always carry 0.
 type MessageEventData struct {
-	MsgID       string `json:"msg_id"`
-	AuthorID    string `json:"author_id"`
-	AuthorName  string `json:"author_name"`
-	Content     string `json:"content"`
-	IsBot       bool   `json:"is_bot"`
-	IsProcessed bool   `json:"is_processed"`
-	Priority    int    `json:"priority,omitempty"`
+	MsgID          string `json:"msg_id"`
+	AuthorID       string `json:"author_id"`
+	AuthorName     string `json:"author_name"`
+	Content        string `json:"content"`
+	IsBot          bool   `json:"is_bot"`
+	IsProcessed    bool   `json:"is_processed"`
+	Priority       int    `json:"priority,omitempty"`
+	Harness        string `json:"harness,omitempty"`
+	HarnessProfile string `json:"harness_profile,omitempty"`
+	Model          string `json:"model,omitempty"`
 	// TriggerMsgID is the msg_id of the user message whose run produced this
 	// bot reply. Empty for user messages and bot rows not emitted by a run.
 	TriggerMsgID string `json:"trigger_msg_id,omitempty"`

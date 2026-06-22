@@ -60,25 +60,28 @@ const (
 // queued rows without deleting them. Mode persists "plan" vs "" so the
 // processor can rebuild the agent request.
 type Message struct {
-	ID            int64       `json:"id"`
-	ChatID        int64       `json:"chat_id"`
-	ChannelID     string      `json:"channel_id"`
-	MsgID         string      `json:"msg_id"`
-	AuthorID      string      `json:"author_id"`
-	AuthorName    string      `json:"author_name"`
-	Content       string      `json:"content"`
-	IsBot         bool        `json:"is_bot"`
-	IsProcessed   bool        `json:"is_processed"`
-	IsTriggered   bool        `json:"is_triggered,omitempty"`
-	IsRunning     bool        `json:"is_running,omitempty"`
-	Priority      int         `json:"priority,omitempty"`
-	Mode          string      `json:"mode,omitempty"`
-	CreatedAt     time.Time   `json:"created_at"`
-	Kind          MessageKind `json:"kind"`
-	ChainPosition int64       `json:"chain_position"`
-	ToolUseID     string      `json:"tool_use_id,omitempty"`
-	ToolName      string      `json:"tool_name,omitempty"`
-	IsError       bool        `json:"is_error,omitempty"`
+	ID             int64       `json:"id"`
+	ChatID         int64       `json:"chat_id"`
+	ChannelID      string      `json:"channel_id"`
+	MsgID          string      `json:"msg_id"`
+	AuthorID       string      `json:"author_id"`
+	AuthorName     string      `json:"author_name"`
+	Content        string      `json:"content"`
+	IsBot          bool        `json:"is_bot"`
+	IsProcessed    bool        `json:"is_processed"`
+	IsTriggered    bool        `json:"is_triggered,omitempty"`
+	IsRunning      bool        `json:"is_running,omitempty"`
+	Priority       int         `json:"priority,omitempty"`
+	Mode           string      `json:"mode,omitempty"`
+	Harness        string      `json:"harness,omitempty"`
+	HarnessProfile string      `json:"harness_profile,omitempty"`
+	Model          string      `json:"model,omitempty"`
+	CreatedAt      time.Time   `json:"created_at"`
+	Kind           MessageKind `json:"kind"`
+	ChainPosition  int64       `json:"chain_position"`
+	ToolUseID      string      `json:"tool_use_id,omitempty"`
+	ToolName       string      `json:"tool_name,omitempty"`
+	IsError        bool        `json:"is_error,omitempty"`
 	// TriggerMsgID is the msg_id of the user message that triggered the agent
 	// run that produced this row. Set on bot replies and agent-event rows
 	// (thinking, tool_use, tool_result, compacting). Empty for user-authored

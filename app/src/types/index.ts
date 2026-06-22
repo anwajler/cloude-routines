@@ -33,6 +33,9 @@ export interface Message {
   // Priority governs processing order (higher first). Missing/0 = default.
   // Used by ChatMessages to render queue position ("1/3").
   priority?: number;
+  harness?: string;
+  harness_profile?: string;
+  model?: string;
   // For bot replies, the msg_id of the user message whose agent run produced
   // this reply. Empty for user messages and pre-feature rows. Used to group
   // agent events with their triggering user message at reload time.
@@ -78,6 +81,9 @@ export interface MessageCreatedData {
   is_bot: boolean;
   is_processed: boolean;
   priority?: number;
+  harness?: string;
+  harness_profile?: string;
+  model?: string;
   trigger_msg_id?: string;
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/radutopala/loop/internal/bot"
 	"github.com/radutopala/loop/internal/events"
 )
 
@@ -19,9 +20,12 @@ const (
 )
 
 type askResolveRequest struct {
-	Action string `json:"action"`
-	Answer string `json:"answer,omitempty"`
-	Mode   string `json:"mode,omitempty"`
+	Action         string `json:"action"`
+	Answer         string `json:"answer,omitempty"`
+	Mode           string `json:"mode,omitempty"`
+	Harness        string `json:"harness,omitempty"`
+	HarnessProfile string `json:"harness_profile,omitempty"`
+	Model          string `json:"model,omitempty"`
 }
 
 // handleAskResolve resolves a channel parked on an AskUserQuestion card.
@@ -52,9 +56,19 @@ func (s *Server) handleAskResolve(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "answer is required for answer", http.StatusBadRequest)
 			return
 		}
-		s.insertAskContinuation(r.Context(), channelID, req.Answer, req.Mode)
+		s.insertAskContinuation(r.Context(), channelID, req.Answer, bot.MessageRunOptions{
+			Mode:           req.Mode,
+			Harness:        req.Harness,
+			HarnessProfile: req.HarnessProfile,
+			Model:          req.Model,
+		})
 	case askActionCancel:
-		s.insertAskContinuation(r.Context(), channelID, askCancelPrompt, req.Mode)
+		s.insertAskContinuation(r.Context(), channelID, askCancelPrompt, bot.MessageRunOptions{
+			Mode:           req.Mode,
+			Harness:        req.Harness,
+			HarnessProfile: req.HarnessProfile,
+			Model:          req.Model,
+		})
 	default:
 		http.Error(w, "invalid action", http.StatusBadRequest)
 		return
@@ -67,14 +81,15 @@ func (s *Server) handleAskResolve(w http.ResponseWriter, r *http.Request) {
 // message so the agent picks the answer up before any rows the user queued
 // while the ask card was visible. Order mirrors insertPlanContinuation —
 // bump priority while still paused, insert, clear, then kick a fresh drain.
-func (s *Server) insertAskContinuation(ctx context.Context, channelID, content, mode string) {
+func (s *Server) insertAskContinuation(ctx context.Context, channelID, content string, opts bot.MessageRunOptions) {
 	prio := 0
 	if s.store != nil {
 		if p, err := s.store.MaxQueuedPriority(ctx, channelID); err == nil {
 			prio = p + 1
 		}
 	}
-	s.msgHandler.HandleIncomingMessageWithPriority(context.Background(), channelID, "", content, mode, prio)
+	opts.Priority = prio
+	dispatchIncomingMessage(s.msgHandler, context.Background(), channelID, "", content, opts, true)
 	s.askResolver.ClearAskedChannel(channelID)
 	s.askResolver.ResumeChannel(context.Background(), channelID)
 }

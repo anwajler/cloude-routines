@@ -208,7 +208,7 @@ func buildMCPConfig(channelID, apiURL, workDir, authorID, agentID string, memory
 
 // buildContainerEnv assembles environment variables for the container,
 // including auth credentials, proxy settings, timezone, and custom envs.
-func (r *DockerRunner) buildContainerEnv(cfg *config.Config, channelID, apiURL string) ([]string, error) {
+func (r *DockerRunner) buildContainerEnv(cfg *config.Config, channelID, apiURL string, h *resolvedHarness) ([]string, error) {
 	hostHome, err := r.sys.UserHomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("getting home directory: %w", err)
@@ -229,7 +229,11 @@ func (r *DockerRunner) buildContainerEnv(cfg *config.Config, channelID, apiURL s
 		// user-set envs.CLAUDE_CODE_NO_FLICKER (appended below) overrides this.
 		"CLAUDE_CODE_NO_FLICKER=1",
 	}
-	env = addAuthEnv(env, cfg)
+	if h == nil {
+		env = addAuthEnv(env, cfg)
+	} else {
+		env = addHarnessAuthEnv(env, cfg, h)
+	}
 	env = r.addProxyEnv(env)
 
 	for k, v := range cfg.Envs {
@@ -238,6 +242,9 @@ func (r *DockerRunner) buildContainerEnv(cfg *config.Config, channelID, apiURL s
 			return nil, fmt.Errorf("expanding env %s value: %w", k, err)
 		}
 		env = append(env, k+"="+expanded)
+	}
+	if h != nil {
+		env = r.addHarnessProfileEnv(env, h)
 	}
 
 	return env, nil
@@ -251,6 +258,32 @@ func addAuthEnv(env []string, cfg *config.Config) []string {
 	}
 	if cfg.AnthropicAPIKey != "" {
 		return append(env, "ANTHROPIC_API_KEY="+cfg.AnthropicAPIKey)
+	}
+	return env
+}
+
+func addHarnessAuthEnv(env []string, cfg *config.Config, h *resolvedHarness) []string {
+	switch h.Adapter.Name() {
+	case "claude":
+		env = addAuthEnv(env, cfg)
+	case "codex":
+		if cfg.CodexAPIKey != "" {
+			env = append(env, "CODEX_API_KEY="+cfg.CodexAPIKey)
+		}
+		if cfg.CodexAccessToken != "" {
+			env = append(env, "CODEX_ACCESS_TOKEN="+cfg.CodexAccessToken)
+		}
+	}
+	return env
+}
+
+func (r *DockerRunner) addHarnessProfileEnv(env []string, h *resolvedHarness) []string {
+	for k, v := range h.Profile.Env {
+		expanded, err := r.expandPath(v)
+		if err != nil {
+			expanded = v
+		}
+		env = append(env, k+"="+expanded)
 	}
 	return env
 }

@@ -246,6 +246,10 @@ func (s *RunnerSuite) SetupTest() {
 		ContainerKeepAlive: 5 * time.Minute,
 		APIAddr:            ":8222",
 		LoopDir:            "/home/testuser/.loop",
+		DefaultHarness:     "claude",
+		Harnesses: map[string]config.HarnessConfig{
+			"claude": {Type: "claude"},
+		},
 	}
 	s.cfg.Browser.Enabled = true
 	s.runner = NewDockerRunner(s.client, s.cfg, nil)

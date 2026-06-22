@@ -28,9 +28,14 @@ RUN pip install --break-system-packages --no-cache-dir pre-commit uv awscli
 ENV USE_BUILTIN_RIPGREP=0
 ARG LOOP_VERSION=dev
 ARG CLAUDE_VERSION=latest
+ARG CODEX_VERSION=latest
+ARG OPENCODE_VERSION=latest
 LABEL loop.version="${LOOP_VERSION}" \
-      loop.claude_version="${CLAUDE_VERSION}"
+      loop.claude_version="${CLAUDE_VERSION}" \
+      loop.codex_version="${CODEX_VERSION}" \
+      loop.opencode_version="${OPENCODE_VERSION}"
 RUN curl -fsSL https://claude.ai/install.sh | bash && cp -L ~/.local/bin/claude /usr/local/bin/claude && rm -rf ~/.local/share/claude ~/.local/bin/claude
+RUN npm install -g "@openai/codex@${CODEX_VERSION}" "opencode-ai@${OPENCODE_VERSION}"
 COPY --from=builder /loop /usr/local/bin/loop
 COPY --from=builder /go/bin/tk /usr/local/bin/tk
 COPY --from=builder /go/bin/gopls /usr/local/bin/gopls

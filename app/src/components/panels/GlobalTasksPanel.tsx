@@ -16,6 +16,13 @@ import type { ScheduledTask, TaskRunLog, WorkflowDef } from "../../api/loopApi";
 import { timeAgo, nextRunLabel, TYPE_COLORS, defaultScheduleForType } from "../../utils/taskUtils";
 import { TaskScheduleField, type TaskType } from "./TaskScheduleField";
 
+const DEFAULT_HARNESS = "claude";
+const HARNESS_OPTIONS = ["claude", "codex", "opencode", "pi", "exec"];
+
+function taskHarnessLabel(task: Pick<ScheduledTask, "harness" | "harness_profile">): string {
+  return task.harness_profile || task.harness || DEFAULT_HARNESS;
+}
+
 function buildHeaderBtnStyle(colors: ColorPalette): React.CSSProperties {
   return {
     background: "none",
@@ -78,6 +85,8 @@ export function GlobalTasksPanel({
   const [editOriginBranch, setEditOriginBranch] = useState("");
   const [editUpdateBeforeRun, setEditUpdateBeforeRun] = useState(false);
   const [editAutoDelete, setEditAutoDelete] = useState(0);
+  const [editHarness, setEditHarness] = useState(DEFAULT_HARNESS);
+  const [editHarnessProfile, setEditHarnessProfile] = useState("");
   const [runningNow, setRunningNow] = useState(false);
 
   const loadTasks = useCallback(async () => {
@@ -191,6 +200,8 @@ export function GlobalTasksPanel({
     setEditOriginBranch(task.origin_branch || "");
     setEditUpdateBeforeRun(task.update_before_run);
     setEditAutoDelete(task.auto_delete_sec);
+    setEditHarness(task.harness || DEFAULT_HARNESS);
+    setEditHarnessProfile(task.harness_profile || "");
     setEditing(true);
   }, []);
 
@@ -207,13 +218,15 @@ export function GlobalTasksPanel({
         origin_branch: editOriginBranch || undefined,
         update_before_run: editUpdateBeforeRun,
         auto_delete_sec: editAutoDelete,
+        harness: editHarness || undefined,
+        harness_profile: editHarnessProfile.trim(),
       });
       setEditing(false);
       loadTasks();
     } catch {
       /* ignore */
     }
-  }, [selectedId, editSchedule, editType, editMode, editPrompt, editWorkflowName, editWorkflowInputs, editWorktree, editOriginBranch, editUpdateBeforeRun, editAutoDelete, loadTasks]);
+  }, [selectedId, editSchedule, editType, editMode, editPrompt, editWorkflowName, editWorkflowInputs, editWorktree, editOriginBranch, editUpdateBeforeRun, editAutoDelete, editHarness, editHarnessProfile, loadTasks]);
 
   // Resizable divider
   const onMouseDown = useCallback(() => {
@@ -306,6 +319,11 @@ export function GlobalTasksPanel({
           </span>
           {task.worktree && (
             <span title="Runs in worktree" style={{ fontSize: 11, flexShrink: 0 }}>wt</span>
+          )}
+          {taskHarnessLabel(task) !== DEFAULT_HARNESS && (
+            <span title="Harness" style={{ fontSize: 10, color: colors.textDim, border: `1px solid ${colors.border}`, borderRadius: 3, padding: "0 3px", flexShrink: 0 }}>
+              {taskHarnessLabel(task)}
+            </span>
           )}
           <div style={{ flex: 1 }} />
           <span style={{ color: colors.textLight, fontSize: 10, flexShrink: 0 }}>#{task.id}</span>
@@ -407,6 +425,20 @@ export function GlobalTasksPanel({
               <option value="manual">Manual</option>
             </select>
             <TaskScheduleField type={editType} value={editSchedule} onChange={setEditSchedule} inputStyle={inputStyle} selectStyle={selectStyle} />
+          </div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <select value={editHarness} onChange={(e) => setEditHarness(e.target.value)} style={{ ...selectStyle, flex: 1 }}>
+              {HARNESS_OPTIONS.map((h) => (
+                <option key={h} value={h}>{h}</option>
+              ))}
+            </select>
+            <input
+              type="text"
+              placeholder="Harness profile"
+              value={editHarnessProfile}
+              onChange={(e) => setEditHarnessProfile(e.target.value)}
+              style={{ ...inputStyle, flex: 1 }}
+            />
           </div>
           <div style={{ display: "flex", gap: 4 }}>
             <button
@@ -559,6 +591,9 @@ export function GlobalTasksPanel({
           <div style={{ color: colors.textLight, fontSize: 12, fontFamily: "monospace" }}>
             {selectedTask.type === "manual" ? "on demand (run manually)" : selectedTask.schedule}
           </div>
+          <div style={{ color: colors.textDim, fontSize: 11 }}>
+            Harness: {taskHarnessLabel(selectedTask)}
+          </div>
           {selectedTask.dir_path && (
             <div style={{ color: colors.textDim, fontSize: 11, fontFamily: "monospace" }}>
               {selectedTask.dir_path}
@@ -632,6 +667,11 @@ export function GlobalTasksPanel({
                     }}
                   />
                   <span style={{ color: colors.text }}>{run.status}</span>
+                  {(run.harness || run.harness_metadata) && (
+                    <span style={{ color: colors.textDim, fontSize: 11 }}>
+                      {run.harness_metadata || run.harness}
+                    </span>
+                  )}
                   <span style={{ color: colors.textDim, fontSize: 11, marginLeft: "auto" }}>
                     {timeAgo(run.started_at)}
                   </span>

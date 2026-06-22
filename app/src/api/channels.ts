@@ -124,15 +124,25 @@ export async function setChannelLocked(channelId: string, locked: boolean): Prom
 
 export type PlanResolveAction = "approve" | "reject" | "deny";
 
+export interface MessageRunOptions {
+  harness?: string;
+  harness_profile?: string;
+  model?: string;
+}
+
 export async function resolvePlan(
   channelId: string,
   action: PlanResolveAction,
   prompt?: string,
   mode?: string,
+  options?: MessageRunOptions,
 ): Promise<void> {
   const body: Record<string, string> = { action };
   if (prompt) body.prompt = prompt;
   if (mode) body.mode = mode;
+  if (options?.harness) body.harness = options.harness;
+  if (options?.harness_profile) body.harness_profile = options.harness_profile;
+  if (options?.model) body.model = options.model;
   const res = await fetch(`${getApiUrl()}/api/channels/${channelId}/plan/resolve`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -148,10 +158,14 @@ export async function resolveAsk(
   action: AskResolveAction,
   answer?: string,
   mode?: string,
+  options?: MessageRunOptions,
 ): Promise<void> {
   const body: Record<string, string> = { action };
   if (answer) body.answer = answer;
   if (mode) body.mode = mode;
+  if (options?.harness) body.harness = options.harness;
+  if (options?.harness_profile) body.harness_profile = options.harness_profile;
+  if (options?.model) body.model = options.model;
   const res = await fetch(`${getApiUrl()}/api/channels/${channelId}/ask/resolve`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -242,10 +256,14 @@ export async function sendMessage(
   content: string,
   mode?: "agent" | "plan",
   interrupt?: boolean,
+  options?: MessageRunOptions,
 ): Promise<void> {
   const body: Record<string, string | boolean> = { channel_id: channelId, content };
   if (mode && mode !== "agent") body.mode = mode;
   if (interrupt) body.interrupt = true;
+  if (options?.harness) body.harness = options.harness;
+  if (options?.harness_profile) body.harness_profile = options.harness_profile;
+  if (options?.model) body.model = options.model;
   const res = await fetch(`${getApiUrl()}/api/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

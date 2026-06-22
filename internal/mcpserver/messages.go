@@ -9,8 +9,11 @@ import (
 )
 
 type sendMessageInput struct {
-	ChannelID string `json:"channel_id,omitempty" jsonschema:"The channel or thread ID to send the message to. Optional — defaults to the current channel/thread this agent is running in when omitted."`
-	Content   string `json:"content" jsonschema:"The message content to send"`
+	ChannelID      string `json:"channel_id,omitempty" jsonschema:"The channel or thread ID to send the message to. Optional — defaults to the current channel/thread this agent is running in when omitted."`
+	Content        string `json:"content" jsonschema:"The message content to send"`
+	Harness        string `json:"harness,omitempty" jsonschema:"Optional harness type for this message, such as claude, codex, opencode, pi, or exec"`
+	HarnessProfile string `json:"harness_profile,omitempty" jsonschema:"Optional named harness profile from Loop config"`
+	Model          string `json:"model,omitempty" jsonschema:"Optional model override for this message"`
 }
 
 func (s *Server) handleSendMessage(_ context.Context, _ *mcp.CallToolRequest, input sendMessageInput) (*mcp.CallToolResult, any, error) {
@@ -34,8 +37,11 @@ func (s *Server) handleSendMessage(_ context.Context, _ *mcp.CallToolRequest, in
 	}
 
 	data, _ := json.Marshal(map[string]string{
-		"channel_id": channelID,
-		"content":    input.Content,
+		"channel_id":      channelID,
+		"content":         input.Content,
+		"harness":         input.Harness,
+		"harness_profile": input.HarnessProfile,
+		"model":           input.Model,
 	})
 
 	if errResult, err := doAPICallNoBody(s, "POST", s.apiURL+"/api/messages", http.StatusNoContent, data); errResult != nil || err != nil {
@@ -50,8 +56,11 @@ func (s *Server) handleSendMessage(_ context.Context, _ *mcp.CallToolRequest, in
 }
 
 type queueMessageInput struct {
-	Content   string `json:"content" jsonschema:"The prompt to enqueue as a follow-up turn in the current channel/thread/worktree"`
-	Interrupt bool   `json:"interrupt,omitempty" jsonschema:"When true, jump the queue and cancel the active run so this prompt runs next. When false (default), the prompt waits behind any already-queued items."`
+	Content        string `json:"content" jsonschema:"The prompt to enqueue as a follow-up turn in the current channel/thread/worktree"`
+	Interrupt      bool   `json:"interrupt,omitempty" jsonschema:"When true, jump the queue and cancel the active run so this prompt runs next. When false (default), the prompt waits behind any already-queued items."`
+	Harness        string `json:"harness,omitempty" jsonschema:"Optional harness type for this queued prompt, such as claude, codex, opencode, pi, or exec"`
+	HarnessProfile string `json:"harness_profile,omitempty" jsonschema:"Optional named harness profile from Loop config"`
+	Model          string `json:"model,omitempty" jsonschema:"Optional model override for this queued prompt"`
 }
 
 // handleQueueMessage enqueues a follow-up prompt into the agent's OWN channel
@@ -71,9 +80,12 @@ func (s *Server) handleQueueMessage(_ context.Context, _ *mcp.CallToolRequest, i
 	}
 
 	data, _ := json.Marshal(map[string]any{
-		"channel_id": s.channelID,
-		"content":    input.Content,
-		"interrupt":  input.Interrupt,
+		"channel_id":      s.channelID,
+		"content":         input.Content,
+		"interrupt":       input.Interrupt,
+		"harness":         input.Harness,
+		"harness_profile": input.HarnessProfile,
+		"model":           input.Model,
 	})
 
 	if errResult, err := doAPICallNoBody(s, "POST", s.apiURL+"/api/messages", http.StatusNoContent, data); errResult != nil || err != nil {

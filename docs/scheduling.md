@@ -3,7 +3,7 @@ title: Task Scheduling
 ---
 Loop includes a built-in task scheduler that executes agent prompts or workflow runs on a recurring or one-time basis. Tasks are stored in the database, polled on a timer, and executed inside Docker containers.
 
-See also: [Configuration Reference](configuration.md) for `poll_interval_sec` and `task_templates` config fields. [Docker Container Lifecycle](containers.md) for how task containers are created.
+See also: [Configuration Reference](configuration.md) for `poll_interval_sec` and `task_templates` config fields. [Docker Container Lifecycle](containers.md) for how task containers are created. [Agent Harnesses](harnesses.md) for Claude, Codex, OpenCode, Pi, and custom executable task runners.
 
 ---
 
@@ -368,6 +368,8 @@ When `/loop template-add` is invoked:
 2. A check ensures no task with the same `template_name` already exists in the channel (prevents duplicates).
 3. The prompt is resolved via `ResolvePrompt`.
 4. A new `ScheduledTask` is created with the template's settings and `template_name` set for tracking.
+
+Templates can also carry `harness` and `harness_profile`; those fields are copied onto the created task. If they are omitted, the task uses the configured default harness, which is `claude` unless changed.
 
 ### Template Merging (Project Config)
 

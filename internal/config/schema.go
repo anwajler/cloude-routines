@@ -72,6 +72,17 @@ func buildSchema() *ConfigSchema {
 				XOrder:      4,
 			},
 
+			// ── Harness section ──
+			"default_harness": {
+				Type:        "string",
+				Title:       "Default Harness",
+				Description: "Default agent harness for tasks when no task-specific harness is set",
+				Enum:        []any{"claude", "codex", "opencode", "pi", "exec"},
+				Default:     "claude",
+				XSection:    "Harness",
+				XOrder:      1,
+			},
+
 			// ── Authentication section ──
 			"claude_code_oauth_token": {
 				Type:     "string",
@@ -87,6 +98,22 @@ func buildSchema() *ConfigSchema {
 				XSecret:     true,
 				XSection:    "Authentication",
 				XOrder:      2,
+			},
+			"codex_api_key": {
+				Type:        "string",
+				Title:       "Codex API Key",
+				Description: "API key passed to Codex harness containers",
+				XSecret:     true,
+				XSection:    "Authentication",
+				XOrder:      3,
+			},
+			"codex_access_token": {
+				Type:        "string",
+				Title:       "Codex Access Token",
+				Description: "Trusted automation token passed to Codex harness containers",
+				XSecret:     true,
+				XSection:    "Authentication",
+				XOrder:      4,
 			},
 
 			// ── Container section ──
@@ -419,6 +446,8 @@ func buildSchema() *ConfigSchema {
 						"prompt":          {Type: "string", Title: "Prompt"},
 						"prompt_path":     {Type: "string", Title: "Prompt Path", Description: "Relative to ~/.loop/templates/"},
 						"auto_delete_sec": {Type: "integer", Title: "Auto Delete (sec)"},
+						"harness":         {Type: "string", Title: "Harness", Enum: []any{"", "claude", "codex", "opencode", "pi", "exec"}},
+						"harness_profile": {Type: "string", Title: "Harness Profile"},
 					},
 				},
 			},

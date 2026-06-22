@@ -532,6 +532,29 @@ func (s *BotSuite) TestHandleIncomingMessagePlanMode() {
 	require.Equal(s.T(), "plan this", received.Content)
 }
 
+func (s *BotSuite) TestHandleIncomingMessageWithOptions() {
+	var received *bot.IncomingMessage
+	s.bot.OnMessage(func(_ context.Context, msg *bot.IncomingMessage) {
+		received = msg
+	})
+
+	s.bot.HandleIncomingMessageWithOptions(context.Background(), "ch-1", "user-1", "@LoopBot run", bot.MessageRunOptions{
+		Mode:           "plan",
+		Priority:       9,
+		Harness:        "codex",
+		HarnessProfile: "codex-fast",
+		Model:          "gpt-5-codex",
+	})
+
+	require.NotNil(s.T(), received)
+	require.Equal(s.T(), "run", received.Content)
+	require.Equal(s.T(), "plan", received.Mode)
+	require.Equal(s.T(), 9, received.Priority)
+	require.Equal(s.T(), "codex", received.Harness)
+	require.Equal(s.T(), "codex-fast", received.HarnessProfile)
+	require.Equal(s.T(), "gpt-5-codex", received.Model)
+}
+
 // --- HandleThreadCreated ---
 
 func (s *BotSuite) TestHandleThreadCreated() {

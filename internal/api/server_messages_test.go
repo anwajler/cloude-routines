@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,10 +15,35 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/radutopala/loop/internal/bot"
 	"github.com/radutopala/loop/internal/db"
 )
 
 // --- SendMessage tests ---
+
+type capturingIncomingMessageHandler struct {
+	calls chan capturedMessageCall
+}
+
+type capturedMessageCall struct {
+	channelID string
+	authorID  string
+	content   string
+	opts      bot.MessageRunOptions
+}
+
+func (h *capturingIncomingMessageHandler) HandleIncomingMessage(context.Context, string, string, string, string) {
+}
+
+func (h *capturingIncomingMessageHandler) HandleIncomingMessageWithPriority(context.Context, string, string, string, string, int) {
+}
+
+func (h *capturingIncomingMessageHandler) HandleIncomingMessageWithOptions(_ context.Context, channelID, authorID, content string, opts bot.MessageRunOptions) {
+	h.calls <- capturedMessageCall{channelID: channelID, authorID: authorID, content: content, opts: opts}
+}
+
+func (h *capturingIncomingMessageHandler) HandleThreadCreated(context.Context, string, string, string) {
+}
 
 func (s *ServerSuite) TestSendMessageSuccess() {
 	s.messages.On("PostMessage", mock.Anything, "ch-1", "hello world").Return(nil)
@@ -96,6 +122,26 @@ func (s *ServerSuite) TestSendMessageViaHandlerPlanMode() {
 	}
 
 	handler.AssertExpectations(s.T())
+}
+
+func (s *ServerSuite) TestSendMessageViaHandlerWithHarnessOptions() {
+	handler := &capturingIncomingMessageHandler{calls: make(chan capturedMessageCall, 1)}
+	s.srv.SetIncomingMessageHandler(handler)
+
+	rec := s.testRequest("POST", "/api/messages", `{"channel_id":"ch-1","content":"run this","mode":"plan","harness":"codex","harness_profile":"codex-fast","model":"gpt-5-codex"}`)
+
+	require.Equal(s.T(), http.StatusNoContent, rec.Code)
+	select {
+	case call := <-handler.calls:
+		require.Equal(s.T(), "ch-1", call.channelID)
+		require.Equal(s.T(), "run this", call.content)
+		require.Equal(s.T(), "plan", call.opts.Mode)
+		require.Equal(s.T(), "codex", call.opts.Harness)
+		require.Equal(s.T(), "codex-fast", call.opts.HarnessProfile)
+		require.Equal(s.T(), "gpt-5-codex", call.opts.Model)
+	case <-time.After(time.Second):
+		s.T().Fatal("HandleIncomingMessageWithOptions was not called within 1s")
+	}
 }
 
 func (s *ServerSuite) TestSendMessageInterrupt() {

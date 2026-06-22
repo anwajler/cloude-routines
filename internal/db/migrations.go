@@ -327,6 +327,15 @@ var migrations = []migration{
 	// base_branch records the branch a worktree thread was created from, so the
 	// UI can flag a worktree still sitting at its base commit.
 	sqlMigration(`ALTER TABLE channels ADD COLUMN base_branch TEXT NOT NULL DEFAULT ''`),
+	// Harness metadata keeps Loop local-first while allowing scheduled tasks to
+	// run through Claude, Codex, OpenCode, or a custom executable adapter.
+	sqlMigration(`ALTER TABLE scheduled_tasks ADD COLUMN harness TEXT NOT NULL DEFAULT 'claude'`),
+	sqlMigration(`ALTER TABLE scheduled_tasks ADD COLUMN harness_profile TEXT NOT NULL DEFAULT ''`),
+	sqlMigration(`ALTER TABLE task_run_logs ADD COLUMN harness TEXT NOT NULL DEFAULT ''`),
+	sqlMigration(`ALTER TABLE task_run_logs ADD COLUMN harness_metadata TEXT NOT NULL DEFAULT ''`),
+	sqlMigration(`ALTER TABLE messages ADD COLUMN harness TEXT NOT NULL DEFAULT ''`),
+	sqlMigration(`ALTER TABLE messages ADD COLUMN harness_profile TEXT NOT NULL DEFAULT ''`),
+	sqlMigration(`ALTER TABLE messages ADD COLUMN model TEXT NOT NULL DEFAULT ''`),
 }
 
 // migrateScheduledTasksAddManualType rebuilds scheduled_tasks to widen the

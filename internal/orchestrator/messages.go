@@ -75,16 +75,19 @@ func (o *Orchestrator) HandleMessage(ctx context.Context, msg *bot.IncomingMessa
 	}
 
 	if err := o.store.InsertMessage(ctx, &db.Message{
-		ChatID:      channel.ID,
-		ChannelID:   msg.ChannelID,
-		MsgID:       msgID,
-		AuthorID:    msg.AuthorID,
-		AuthorName:  msg.AuthorName,
-		Content:     msg.Content,
-		IsTriggered: triggered && allowed,
-		Priority:    msg.Priority,
-		Mode:        msg.Mode,
-		CreatedAt:   msg.Timestamp,
+		ChatID:         channel.ID,
+		ChannelID:      msg.ChannelID,
+		MsgID:          msgID,
+		AuthorID:       msg.AuthorID,
+		AuthorName:     msg.AuthorName,
+		Content:        msg.Content,
+		IsTriggered:    triggered && allowed,
+		Priority:       msg.Priority,
+		Mode:           msg.Mode,
+		Harness:        msg.Harness,
+		HarnessProfile: msg.HarnessProfile,
+		Model:          msg.Model,
+		CreatedAt:      msg.Timestamp,
 	}); err != nil {
 		o.logger.Error("inserting message", "error", err, "channel_id", msg.ChannelID)
 		return
@@ -92,11 +95,14 @@ func (o *Orchestrator) HandleMessage(ctx context.Context, msg *bot.IncomingMessa
 
 	if o.events != nil {
 		o.events.BroadcastMessageCreated(msg.ChannelID, events.MessageEventData{
-			MsgID:      msgID,
-			AuthorID:   msg.AuthorID,
-			AuthorName: msg.AuthorName,
-			Content:    msg.Content,
-			Priority:   msg.Priority,
+			MsgID:          msgID,
+			AuthorID:       msg.AuthorID,
+			AuthorName:     msg.AuthorName,
+			Content:        msg.Content,
+			Priority:       msg.Priority,
+			Harness:        msg.Harness,
+			HarnessProfile: msg.HarnessProfile,
+			Model:          msg.Model,
 		})
 	}
 
@@ -237,14 +243,17 @@ func (o *Orchestrator) resolveThread(ctx context.Context, channelID string) bool
 // or restart resume), incoming may be a synthesized minimal message.
 func (o *Orchestrator) processClaimedMessage(ctx context.Context, row *db.Message, incoming *bot.IncomingMessage) {
 	msg := &bot.IncomingMessage{
-		ChannelID:  row.ChannelID,
-		AuthorID:   row.AuthorID,
-		AuthorName: row.AuthorName,
-		Content:    row.Content,
-		MessageID:  row.MsgID,
-		Mode:       row.Mode,
-		Priority:   row.Priority,
-		Timestamp:  row.CreatedAt,
+		ChannelID:      row.ChannelID,
+		AuthorID:       row.AuthorID,
+		AuthorName:     row.AuthorName,
+		Content:        row.Content,
+		MessageID:      row.MsgID,
+		Mode:           row.Mode,
+		Priority:       row.Priority,
+		Harness:        row.Harness,
+		HarnessProfile: row.HarnessProfile,
+		Model:          row.Model,
+		Timestamp:      row.CreatedAt,
 	}
 	if incoming != nil && incoming.MessageID == row.MsgID {
 		msg.GuildID = incoming.GuildID
@@ -344,6 +353,9 @@ func (o *Orchestrator) prepareAgentRequest(ctx context.Context, msg *bot.Incomin
 	req.Prompt = formatMessageContent(msg.AuthorName, msg.Content)
 	req.AuthorID = msg.AuthorID
 	req.PlanMode = msg.Mode == "plan"
+	req.Harness = msg.Harness
+	req.HarnessProfile = msg.HarnessProfile
+	req.Model = msg.Model
 
 	// Fork the session on the first thread message so the thread gets its
 	// own session while inheriting the parent's context.

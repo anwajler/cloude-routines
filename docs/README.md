@@ -21,6 +21,7 @@ End-to-end walkthrough — a guided tour of every panel, recorded in one continu
 ## Agent & Containers
 
 - [**Agent**](agent.md) — Agent request/response types, session management, streaming callbacks
+- [**Agent Harnesses**](harnesses.md) — Claude-compatible harness profiles for Codex, OpenCode, Pi, and custom executables
 - [**Multi-Agent**](multi-agent.md) — Multiple Claude Code agents in one channel, MCP discovery, inter-agent messaging
 - [**Containers**](containers.md) — Docker container lifecycle, container registry with status tracking, environment, mounts, MCP config, scheduled removal
 - [**Security Gate**](gates.md) — Seccomp filter + Docker HTTP proxy for agent containers, default policy, approval UI, project-merge semantics

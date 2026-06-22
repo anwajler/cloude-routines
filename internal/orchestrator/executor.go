@@ -201,11 +201,13 @@ func (e *TaskExecutor) ExecuteTask(ctx context.Context, task *db.ScheduledTask) 
 		Messages: []agent.AgentMessage{
 			{Role: "user", Content: prompt},
 		},
-		SystemPrompt:  systemPrompt,
-		ChannelID:     task.ChannelID,
-		DirPath:       dirPath,
-		ParentDirPath: parentDirPath,
-		AgentID:       "chat",
+		SystemPrompt:   systemPrompt,
+		ChannelID:      task.ChannelID,
+		DirPath:        dirPath,
+		ParentDirPath:  parentDirPath,
+		AgentID:        "chat",
+		Harness:        task.Harness,
+		HarnessProfile: task.HarnessProfile,
 	}
 
 	// chatID resolution for storeAgentEvent: parent comes from the already-loaded

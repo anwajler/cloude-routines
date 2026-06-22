@@ -20,6 +20,8 @@ export interface ScheduledTask {
   channel_worktree?: boolean;
   workflow_name?: string;
   workflow_inputs?: string;
+  harness?: string;
+  harness_profile?: string;
 }
 
 export interface TaskRunLog {
@@ -30,6 +32,8 @@ export interface TaskRunLog {
   error_text: string;
   started_at: string;
   finished_at: string;
+  harness?: string;
+  harness_metadata?: string;
 }
 
 export async function fetchTasks(channelId: string): Promise<ScheduledTask[]> {
@@ -56,6 +60,8 @@ export async function createTask(data: {
   update_before_run?: boolean;
   workflow_name?: string;
   workflow_inputs?: string;
+  harness?: string;
+  harness_profile?: string;
 }): Promise<{ id: number }> {
   const res = await fetch(`${getApiUrl()}/api/tasks`, {
     method: "POST",
@@ -79,6 +85,8 @@ export async function updateTask(
     update_before_run?: boolean;
     workflow_name?: string;
     workflow_inputs?: string;
+    harness?: string;
+    harness_profile?: string;
   },
 ): Promise<void> {
   const res = await fetch(`${getApiUrl()}/api/tasks/${taskId}`, {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/radutopala/loop/internal/bot"
 	"github.com/radutopala/loop/internal/events"
 )
 
@@ -21,9 +22,12 @@ const (
 )
 
 type planResolveRequest struct {
-	Action string `json:"action"`
-	Prompt string `json:"prompt,omitempty"`
-	Mode   string `json:"mode,omitempty"`
+	Action         string `json:"action"`
+	Prompt         string `json:"prompt,omitempty"`
+	Mode           string `json:"mode,omitempty"`
+	Harness        string `json:"harness,omitempty"`
+	HarnessProfile string `json:"harness_profile,omitempty"`
+	Model          string `json:"model,omitempty"`
 }
 
 // handlePlanResolve resolves a channel parked on an ExitPlanMode card.
@@ -52,13 +56,22 @@ func (s *Server) handlePlanResolve(w http.ResponseWriter, r *http.Request) {
 
 	switch req.Action {
 	case planActionApprove:
-		s.insertPlanContinuation(r.Context(), channelID, s.planApprovePrompt(channelID), "")
+		s.insertPlanContinuation(r.Context(), channelID, s.planApprovePrompt(channelID), bot.MessageRunOptions{
+			Harness:        req.Harness,
+			HarnessProfile: req.HarnessProfile,
+			Model:          req.Model,
+		})
 	case planActionDeny:
 		if req.Prompt == "" {
 			http.Error(w, "prompt is required for deny", http.StatusBadRequest)
 			return
 		}
-		s.insertPlanContinuation(r.Context(), channelID, req.Prompt, req.Mode)
+		s.insertPlanContinuation(r.Context(), channelID, req.Prompt, bot.MessageRunOptions{
+			Mode:           req.Mode,
+			Harness:        req.Harness,
+			HarnessProfile: req.HarnessProfile,
+			Model:          req.Model,
+		})
 	case planActionReject:
 		s.planResolver.ClearPlannedChannel(channelID)
 		s.planResolver.ResumeChannel(context.Background(), channelID)
@@ -97,14 +110,15 @@ func (s *Server) planApprovePrompt(channelID string) string {
 //  3. Clear the pause flag.
 //  4. Kick a fresh drain. Without this, the drain spawned in step 2 may
 //     have already bailed and the row would sit unprocessed.
-func (s *Server) insertPlanContinuation(ctx context.Context, channelID, content, mode string) {
+func (s *Server) insertPlanContinuation(ctx context.Context, channelID, content string, opts bot.MessageRunOptions) {
 	prio := 0
 	if s.store != nil {
 		if p, err := s.store.MaxQueuedPriority(ctx, channelID); err == nil {
 			prio = p + 1
 		}
 	}
-	s.msgHandler.HandleIncomingMessageWithPriority(context.Background(), channelID, "", content, mode, prio)
+	opts.Priority = prio
+	dispatchIncomingMessage(s.msgHandler, context.Background(), channelID, "", content, opts, true)
 	s.planResolver.ClearPlannedChannel(channelID)
 	s.planResolver.ResumeChannel(context.Background(), channelID)
 }

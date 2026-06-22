@@ -37,9 +37,14 @@ RUN ARCH=$(uname -m | sed 's/aarch64/arm64/' | sed 's/x86_64/amd64/') && \
     curl -fsSL -o /tmp/tk.tar.gz "https://github.com/radutopala/ticket/releases/download/${TAG}/tk_${V}_linux_${ARCH}.tar.gz" && \
     tar -xzf /tmp/tk.tar.gz -C /usr/local/bin tk && rm /tmp/tk.tar.gz
 ARG CLAUDE_VERSION=latest
+ARG CODEX_VERSION=latest
+ARG OPENCODE_VERSION=latest
 LABEL loop.version="${LOOP_VERSION}" \
-    loop.claude_version="${CLAUDE_VERSION}"
+    loop.claude_version="${CLAUDE_VERSION}" \
+    loop.codex_version="${CODEX_VERSION}" \
+    loop.opencode_version="${OPENCODE_VERSION}"
 RUN curl -fsSL https://claude.ai/install.sh | bash && cp -L ~/.local/bin/claude /usr/local/bin/claude && rm -rf ~/.local/share/claude ~/.local/bin/claude
+RUN npm install -g "@openai/codex@${CODEX_VERSION}" "opencode-ai@${OPENCODE_VERSION}"
 COPY --from=builder /go/bin/gopls /usr/local/bin/gopls
 COPY setup.sh /usr/local/bin/setup.sh
 RUN --mount=type=secret,id=gitconfig,target=/root/.gitconfig chmod +x /usr/local/bin/setup.sh && /usr/local/bin/setup.sh

@@ -14,6 +14,13 @@ import type { ScheduledTask, TaskRunLog, WorkflowDef } from "../../api/loopApi";
 import { timeAgo, nextRunLabel, TYPE_COLORS, defaultScheduleForType } from "../../utils/taskUtils";
 import { TaskScheduleField, type TaskType } from "./TaskScheduleField";
 
+const DEFAULT_HARNESS = "claude";
+const HARNESS_OPTIONS = ["claude", "codex", "opencode", "pi", "exec"];
+
+function taskHarnessLabel(task: Pick<ScheduledTask, "harness" | "harness_profile">): string {
+  return task.harness_profile || task.harness || DEFAULT_HARNESS;
+}
+
 interface TasksPanelProps {
   channelId: string;
   allowWorktree?: boolean;
@@ -44,6 +51,8 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
   const [newOriginBranch, setNewOriginBranch] = useState("");
   const [newUpdateBeforeRun, setNewUpdateBeforeRun] = useState(false);
   const [newAutoDelete, setNewAutoDelete] = useState(0);
+  const [newHarness, setNewHarness] = useState(DEFAULT_HARNESS);
+  const [newHarnessProfile, setNewHarnessProfile] = useState("");
 
   // Edit form state
   const [editSchedule, setEditSchedule] = useState("");
@@ -56,6 +65,8 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
   const [editOriginBranch, setEditOriginBranch] = useState("");
   const [editUpdateBeforeRun, setEditUpdateBeforeRun] = useState(false);
   const [editAutoDelete, setEditAutoDelete] = useState(0);
+  const [editHarness, setEditHarness] = useState(DEFAULT_HARNESS);
+  const [editHarnessProfile, setEditHarnessProfile] = useState("");
   const [runningNow, setRunningNow] = useState(false);
 
   const loadTasks = useCallback(async () => {
@@ -118,6 +129,8 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
         origin_branch: newOriginBranch || undefined,
         update_before_run: newUpdateBeforeRun,
         auto_delete_sec: newAutoDelete,
+        harness: newHarness || undefined,
+        harness_profile: newHarnessProfile.trim() || undefined,
       });
       setShowCreate(false);
       setNewPrompt("");
@@ -126,11 +139,13 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
       setNewMode("prompt");
       setNewOriginBranch("");
       setNewUpdateBeforeRun(false);
+      setNewHarness(DEFAULT_HARNESS);
+      setNewHarnessProfile("");
       loadTasks();
     } catch {
       /* ignore */
     }
-  }, [channelId, newSchedule, newType, newMode, newPrompt, newWorkflowName, newWorkflowInputs, newWorktree, newOriginBranch, newUpdateBeforeRun, newAutoDelete, loadTasks]);
+  }, [channelId, newSchedule, newType, newMode, newPrompt, newWorkflowName, newWorkflowInputs, newWorktree, newOriginBranch, newUpdateBeforeRun, newAutoDelete, newHarness, newHarnessProfile, loadTasks]);
 
   const handleToggle = useCallback(
     async (task: ScheduledTask) => {
@@ -189,6 +204,8 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
     setEditOriginBranch(task.origin_branch || "");
     setEditUpdateBeforeRun(task.update_before_run);
     setEditAutoDelete(task.auto_delete_sec);
+    setEditHarness(task.harness || DEFAULT_HARNESS);
+    setEditHarnessProfile(task.harness_profile || "");
     setEditing(true);
   }, []);
 
@@ -205,13 +222,15 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
         origin_branch: editOriginBranch || undefined,
         update_before_run: editUpdateBeforeRun,
         auto_delete_sec: editAutoDelete,
+        harness: editHarness || undefined,
+        harness_profile: editHarnessProfile.trim(),
       });
       setEditing(false);
       loadTasks();
     } catch {
       /* ignore */
     }
-  }, [selectedId, editSchedule, editType, editMode, editPrompt, editWorkflowName, editWorkflowInputs, editWorktree, editOriginBranch, editUpdateBeforeRun, editAutoDelete, loadTasks]);
+  }, [selectedId, editSchedule, editType, editMode, editPrompt, editWorkflowName, editWorkflowInputs, editWorktree, editOriginBranch, editUpdateBeforeRun, editAutoDelete, editHarness, editHarnessProfile, loadTasks]);
 
   // Resizable divider
   const onMouseDown = useCallback(() => {
@@ -290,6 +309,20 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
           <option value="manual">Manual</option>
         </select>
         <TaskScheduleField type={newType} value={newSchedule} onChange={setNewSchedule} inputStyle={inputStyle} selectStyle={selectStyle} />
+      </div>
+      <div style={{ display: "flex", gap: 6 }}>
+        <select value={newHarness} onChange={(e) => setNewHarness(e.target.value)} style={{ ...selectStyle, flex: 1 }}>
+          {HARNESS_OPTIONS.map((h) => (
+            <option key={h} value={h}>{h}</option>
+          ))}
+        </select>
+        <input
+          type="text"
+          placeholder="Harness profile"
+          value={newHarnessProfile}
+          onChange={(e) => setNewHarnessProfile(e.target.value)}
+          style={{ ...inputStyle, flex: 1 }}
+        />
       </div>
       <div style={{ display: "flex", gap: 4 }}>
         <button
@@ -414,6 +447,11 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
           {task.worktree && (
             <span title="Runs in worktree" style={{ fontSize: 11, flexShrink: 0 }}>wt</span>
           )}
+          {taskHarnessLabel(task) !== DEFAULT_HARNESS && (
+            <span title="Harness" style={{ fontSize: 10, color: colors.textDim, border: `1px solid ${colors.border}`, borderRadius: 3, padding: "0 3px", flexShrink: 0 }}>
+              {taskHarnessLabel(task)}
+            </span>
+          )}
           <div style={{ flex: 1 }} />
           <span style={{ color: colors.textLight, fontSize: 10, flexShrink: 0 }}>#{task.id}</span>
           <button
@@ -485,6 +523,20 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
               <option value="manual">Manual</option>
             </select>
             <TaskScheduleField type={editType} value={editSchedule} onChange={setEditSchedule} inputStyle={inputStyle} selectStyle={selectStyle} />
+          </div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <select value={editHarness} onChange={(e) => setEditHarness(e.target.value)} style={{ ...selectStyle, flex: 1 }}>
+              {HARNESS_OPTIONS.map((h) => (
+                <option key={h} value={h}>{h}</option>
+              ))}
+            </select>
+            <input
+              type="text"
+              placeholder="Harness profile"
+              value={editHarnessProfile}
+              onChange={(e) => setEditHarnessProfile(e.target.value)}
+              style={{ ...inputStyle, flex: 1 }}
+            />
           </div>
           <div style={{ display: "flex", gap: 4 }}>
             <button
@@ -621,6 +673,9 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
           <div style={{ color: colors.textLight, fontSize: 12, fontFamily: "monospace" }}>
             {selectedTask.type === "manual" ? "on demand (run manually)" : selectedTask.schedule}
           </div>
+          <div style={{ color: colors.textDim, fontSize: 11 }}>
+            Harness: {taskHarnessLabel(selectedTask)}
+          </div>
           {selectedTask.workflow_name ? (
             <>
               <div style={{ color: colors.text, fontSize: 12 }}>
@@ -689,6 +744,11 @@ export function TasksPanel({ channelId, allowWorktree, onSelectChannel }: TasksP
                     }}
                   />
                   <span style={{ color: colors.text }}>{run.status}</span>
+                  {(run.harness || run.harness_metadata) && (
+                    <span style={{ color: colors.textDim, fontSize: 11 }}>
+                      {run.harness_metadata || run.harness}
+                    </span>
+                  )}
                   <span style={{ color: colors.textDim, fontSize: 11, marginLeft: "auto" }}>
                     {timeAgo(run.started_at)}
                   </span>

@@ -24,6 +24,8 @@ type scheduleTaskInput struct {
 	UpdateBeforeRun bool   `json:"update_before_run,omitempty" jsonschema:"If true, instruct the agent to update the worktree to latest origin branch before each run"`
 	WorkflowName    string `json:"workflow_name,omitempty" jsonschema:"Name of the workflow to run on schedule (mutually exclusive with prompt)"`
 	WorkflowInputs  string `json:"workflow_inputs,omitempty" jsonschema:"JSON object of inputs to pass to the workflow (e.g. {\"issue_url\": \"...\"})"`
+	Harness         string `json:"harness,omitempty" jsonschema:"Optional harness type/profile to run this task with (default: claude)"`
+	HarnessProfile  string `json:"harness_profile,omitempty" jsonschema:"Optional named harness profile from Loop config"`
 }
 
 type cancelTaskInput struct {
@@ -46,6 +48,8 @@ type editTaskInput struct {
 	UpdateBeforeRun *bool   `json:"update_before_run,omitempty" jsonschema:"If true, instruct the agent to update the worktree to latest origin branch before each run"`
 	WorkflowName    *string `json:"workflow_name,omitempty" jsonschema:"Name of the workflow to run on schedule"`
 	WorkflowInputs  *string `json:"workflow_inputs,omitempty" jsonschema:"JSON object of inputs to pass to the workflow"`
+	Harness         *string `json:"harness,omitempty" jsonschema:"Optional harness type/profile to run this task with"`
+	HarnessProfile  *string `json:"harness_profile,omitempty" jsonschema:"Optional named harness profile from Loop config"`
 }
 
 type showTaskInput struct {
@@ -80,6 +84,12 @@ func (s *Server) handleScheduleTask(_ context.Context, _ *mcp.CallToolRequest, i
 		"worktree":          input.Worktree,
 		"origin_branch":     input.OriginBranch,
 		"update_before_run": input.UpdateBeforeRun,
+	}
+	if input.Harness != "" {
+		body["harness"] = input.Harness
+	}
+	if input.HarnessProfile != "" {
+		body["harness_profile"] = input.HarnessProfile
 	}
 	if input.TemplateName != "" {
 		body["template_name"] = input.TemplateName
@@ -125,6 +135,8 @@ func (s *Server) handleListTasks(_ context.Context, _ *mcp.CallToolRequest, _ li
 		Running         bool   `json:"running"`
 		WorkflowName    string `json:"workflow_name"`
 		WorkflowInputs  string `json:"workflow_inputs"`
+		Harness         string `json:"harness"`
+		HarnessProfile  string `json:"harness_profile"`
 	}
 	tasks, errResult, err := doAPICall[[]taskEntry](s, "GET", fmt.Sprintf("%s/api/tasks?channel_id=%s", s.apiURL, s.channelID), http.StatusOK, nil)
 	if errResult != nil || err != nil {
@@ -156,6 +168,12 @@ func (s *Server) handleListTasks(_ context.Context, _ *mcp.CallToolRequest, _ li
 		}
 		if t.AutoDeleteSec > 0 {
 			fmt.Fprintf(&text, ", auto_delete: %ds", t.AutoDeleteSec)
+		}
+		if t.Harness != "" {
+			fmt.Fprintf(&text, ", harness: %s", t.Harness)
+		}
+		if t.HarnessProfile != "" {
+			fmt.Fprintf(&text, ", harness_profile: %s", t.HarnessProfile)
 		}
 		if t.Running {
 			text.WriteString(", running: true")
@@ -197,6 +215,8 @@ func (s *Server) handleShowTask(_ context.Context, _ *mcp.CallToolRequest, input
 		Running         bool   `json:"running"`
 		WorkflowName    string `json:"workflow_name"`
 		WorkflowInputs  string `json:"workflow_inputs"`
+		Harness         string `json:"harness"`
+		HarnessProfile  string `json:"harness_profile"`
 	}
 	task, errResult, err := doAPICall[taskEntry](s, "GET", fmt.Sprintf("%s/api/tasks/%d", s.apiURL, input.TaskID), http.StatusOK, nil)
 	if errResult != nil || err != nil {
@@ -219,6 +239,12 @@ func (s *Server) handleShowTask(_ context.Context, _ *mcp.CallToolRequest, input
 	}
 	if task.AutoDeleteSec > 0 {
 		fmt.Fprintf(&text, "Auto-delete: %ds\n", task.AutoDeleteSec)
+	}
+	if task.Harness != "" {
+		fmt.Fprintf(&text, "Harness: %s\n", task.Harness)
+	}
+	if task.HarnessProfile != "" {
+		fmt.Fprintf(&text, "Harness profile: %s\n", task.HarnessProfile)
 	}
 	if task.Running {
 		fmt.Fprintf(&text, "Running: true\n")
@@ -296,6 +322,12 @@ func (s *Server) handleEditTask(_ context.Context, _ *mcp.CallToolRequest, input
 	}
 	if input.WorkflowInputs != nil {
 		body["workflow_inputs"] = *input.WorkflowInputs
+	}
+	if input.Harness != nil {
+		body["harness"] = *input.Harness
+	}
+	if input.HarnessProfile != nil {
+		body["harness_profile"] = *input.HarnessProfile
 	}
 
 	if len(body) == 0 {

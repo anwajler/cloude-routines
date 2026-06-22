@@ -17,32 +17,36 @@ import (
 
 // projectConfig is the structure for project-specific .loop/config.json files.
 type projectConfig struct {
-	Mounts                                   []string               `json:"mounts"`
-	CopyFiles                                []string               `json:"copy_files"`
-	Envs                                     map[string]any         `json:"envs"`
-	MCP                                      *jsonMCPConfig         `json:"mcp"`
-	ClaudeModel                              string                 `json:"claude_model"`
-	ClaudeBinPath                            string                 `json:"claude_bin_path"`
-	ClaudeDangerouslyLoadDevelopmentChannels *bool                  `json:"claude_dangerously_load_development_channels"`
-	ClaudeCodeOAuthToken                     string                 `json:"claude_code_oauth_token"`
-	AnthropicAPIKey                          string                 `json:"anthropic_api_key"`
-	ContainerImage                           string                 `json:"container_image"`
-	ContainerMemoryMB                        *int64                 `json:"container_memory_mb"`
-	ContainerCPUs                            *float64               `json:"container_cpus"`
-	KeepMCPConfigs                           *bool                  `json:"keep_mcp_configs"`
-	Browser                                  *jsonBrowserConfig     `json:"browser"`
-	TaskTemplates                            []TaskTemplate         `json:"task_templates"`
-	Workflows                                []WorkflowDef          `json:"workflows"`
-	WorkflowConcurrency                      *WorkflowConcurrency   `json:"workflow_concurrency"`
-	PromptShortcuts                          []PromptShortcut       `json:"prompt_shortcuts"`
-	BashShortcuts                            []BashShortcut         `json:"bash_shortcuts"`
-	Memory                                   *jsonMemoryConfig      `json:"memory"`
-	Quality                                  *jsonQualityConfig     `json:"quality"`
-	Permissions                              *jsonPermissionsConfig `json:"permissions"`
-	ExtraDirs                                []string               `json:"extra_dirs"`
-	Gates                                    *jsonGatesConfig       `json:"gates"`
-	GitHub                                   *GitHubConfig          `json:"github"`
-	Review                                   *jsonReviewConfig      `json:"review"`
+	Mounts                                   []string                 `json:"mounts"`
+	CopyFiles                                []string                 `json:"copy_files"`
+	Envs                                     map[string]any           `json:"envs"`
+	MCP                                      *jsonMCPConfig           `json:"mcp"`
+	ClaudeModel                              string                   `json:"claude_model"`
+	ClaudeBinPath                            string                   `json:"claude_bin_path"`
+	ClaudeDangerouslyLoadDevelopmentChannels *bool                    `json:"claude_dangerously_load_development_channels"`
+	ClaudeCodeOAuthToken                     string                   `json:"claude_code_oauth_token"`
+	AnthropicAPIKey                          string                   `json:"anthropic_api_key"`
+	CodexAPIKey                              string                   `json:"codex_api_key"`
+	CodexAccessToken                         string                   `json:"codex_access_token"`
+	ContainerImage                           string                   `json:"container_image"`
+	ContainerMemoryMB                        *int64                   `json:"container_memory_mb"`
+	ContainerCPUs                            *float64                 `json:"container_cpus"`
+	KeepMCPConfigs                           *bool                    `json:"keep_mcp_configs"`
+	Browser                                  *jsonBrowserConfig       `json:"browser"`
+	TaskTemplates                            []TaskTemplate           `json:"task_templates"`
+	Workflows                                []WorkflowDef            `json:"workflows"`
+	WorkflowConcurrency                      *WorkflowConcurrency     `json:"workflow_concurrency"`
+	PromptShortcuts                          []PromptShortcut         `json:"prompt_shortcuts"`
+	BashShortcuts                            []BashShortcut           `json:"bash_shortcuts"`
+	Memory                                   *jsonMemoryConfig        `json:"memory"`
+	Quality                                  *jsonQualityConfig       `json:"quality"`
+	Permissions                              *jsonPermissionsConfig   `json:"permissions"`
+	ExtraDirs                                []string                 `json:"extra_dirs"`
+	Gates                                    *jsonGatesConfig         `json:"gates"`
+	GitHub                                   *GitHubConfig            `json:"github"`
+	Review                                   *jsonReviewConfig        `json:"review"`
+	DefaultHarness                           string                   `json:"default_harness"`
+	Harnesses                                map[string]HarnessConfig `json:"harnesses"`
 }
 
 // LoadProjectConfig loads project-specific config from {workDir}/.loop/config.json
@@ -202,6 +206,22 @@ func (l *Loader) loadProjectConfig(workDir string, mainConfig *Config) (*Config,
 	} else if pc.AnthropicAPIKey != "" {
 		merged.AnthropicAPIKey = pc.AnthropicAPIKey
 		merged.ClaudeCodeOAuthToken = "" // Clear OAuth so API key is used
+	}
+	if pc.CodexAPIKey != "" {
+		merged.CodexAPIKey = pc.CodexAPIKey
+	}
+	if pc.CodexAccessToken != "" {
+		merged.CodexAccessToken = pc.CodexAccessToken
+	}
+
+	if pc.DefaultHarness != "" {
+		merged.DefaultHarness = pc.DefaultHarness
+	}
+	if len(pc.Harnesses) > 0 {
+		mergedHarnesses := make(map[string]HarnessConfig, len(merged.Harnesses)+len(pc.Harnesses))
+		maps.Copy(mergedHarnesses, merged.Harnesses)
+		maps.Copy(mergedHarnesses, normalizeHarnesses(pc.Harnesses))
+		merged.Harnesses = mergedHarnesses
 	}
 
 	if pc.ContainerImage != "" {

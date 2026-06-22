@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -69,6 +70,11 @@ type Client struct {
 	loopVersion         string
 }
 
+var (
+	releaseLoopVersionRE = regexp.MustCompile(`^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?$`)
+	goPseudoVersionRE    = regexp.MustCompile(`(?:-|\.)\d{14}-[0-9a-f]{12}$`)
+)
+
 // NewClient creates a new Client backed by the Docker SDK.
 func NewClient() (*Client, error) {
 	return NewClientWith(defaultDockerAPIFactory)
@@ -102,6 +108,13 @@ func (c *Client) SetLoopVersion(v string) {
 // LatestClaudeVersion returns the latest available Claude Code version string.
 func (c *Client) LatestClaudeVersion() string {
 	return c.latestClaudeVersion()
+}
+
+func shouldUseReleaseLoopVersion(v string) bool {
+	if v == "" || v == "dev" || strings.Contains(v, "-dirty") || strings.Contains(v, "+") || strings.Contains(v, "-g") {
+		return false
+	}
+	return releaseLoopVersionRE.MatchString(v) && !goPseudoVersionRE.MatchString(v)
 }
 
 // Close releases the underlying Docker client resources.
@@ -388,7 +401,7 @@ func (c *Client) defaultLatestClaudeVersion() string {
 func (c *Client) defaultDockerBuildCmd(ctx context.Context, contextDir, tag string) ([]byte, error) {
 	claudeVersion := "CLAUDE_VERSION=" + c.latestClaudeVersion()
 	args := []string{"build", "--build-arg", claudeVersion}
-	if c.loopVersion != "" && c.loopVersion != "dev" && !strings.Contains(c.loopVersion, "-g") && !strings.Contains(c.loopVersion, "-dirty") {
+	if shouldUseReleaseLoopVersion(c.loopVersion) {
 		args = append(args, "--build-arg", "LOOP_VERSION="+c.loopVersion)
 	} else {
 		args = append(args, "--build-arg", "LOOP_VERSION=main", "--no-cache")

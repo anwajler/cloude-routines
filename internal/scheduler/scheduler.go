@@ -35,7 +35,7 @@ type Scheduler interface {
 	GetTask(ctx context.Context, taskID int64) (*db.ScheduledTask, error)
 	SetTaskEnabled(ctx context.Context, taskID int64, enabled bool) error
 	ToggleTask(ctx context.Context, taskID int64) (bool, error)
-	EditTask(ctx context.Context, taskID int64, schedule, taskType, prompt *string, autoDeleteSec *int, worktree *bool, originBranch *string, updateBeforeRun *bool, workflowName *string, workflowInputs *string) error
+	EditTask(ctx context.Context, taskID int64, schedule, taskType, prompt *string, autoDeleteSec *int, worktree *bool, originBranch *string, updateBeforeRun *bool, workflowName *string, workflowInputs *string, harness *string, harnessProfile *string) error
 	RunNow(ctx context.Context, taskID int64) error
 }
 
@@ -105,6 +105,9 @@ func (s *TaskScheduler) AddTask(ctx context.Context, task *db.ScheduledTask) (in
 	}
 	task.NextRunAt = nextRun
 	task.Enabled = true
+	if task.Harness == "" {
+		task.Harness = "claude"
+	}
 	return s.store.CreateScheduledTask(ctx, task)
 }
 
@@ -145,8 +148,9 @@ func (s *TaskScheduler) ToggleTask(ctx context.Context, taskID int64) (bool, err
 	return newEnabled, nil
 }
 
-// EditTask updates a scheduled task's schedule, type, prompt, auto_delete_sec, worktree flag, and/or workflow fields.
-func (s *TaskScheduler) EditTask(ctx context.Context, taskID int64, schedule, taskType, prompt *string, autoDeleteSec *int, worktree *bool, originBranch *string, updateBeforeRun *bool, workflowName *string, workflowInputs *string) error {
+// EditTask updates a scheduled task's schedule, type, prompt, auto_delete_sec,
+// worktree flag, workflow fields, and/or harness metadata.
+func (s *TaskScheduler) EditTask(ctx context.Context, taskID int64, schedule, taskType, prompt *string, autoDeleteSec *int, worktree *bool, originBranch *string, updateBeforeRun *bool, workflowName *string, workflowInputs *string, harness *string, harnessProfile *string) error {
 	task, err := s.store.GetScheduledTask(ctx, taskID)
 	if err != nil {
 		return fmt.Errorf("getting task: %w", err)
@@ -181,6 +185,12 @@ func (s *TaskScheduler) EditTask(ctx context.Context, taskID int64, schedule, ta
 	}
 	if workflowInputs != nil {
 		task.WorkflowInputs = *workflowInputs
+	}
+	if harness != nil {
+		task.Harness = *harness
+	}
+	if harnessProfile != nil {
+		task.HarnessProfile = *harnessProfile
 	}
 
 	if schedule != nil || taskType != nil {
@@ -293,9 +303,11 @@ func (s *TaskScheduler) executeAndLog(ctx context.Context, task *db.ScheduledTas
 	}()
 
 	runLog := &db.TaskRunLog{
-		TaskID:    task.ID,
-		Status:    db.RunStatusRunning,
-		StartedAt: time.Now().UTC(),
+		TaskID:          task.ID,
+		Status:          db.RunStatusRunning,
+		StartedAt:       time.Now().UTC(),
+		Harness:         task.Harness,
+		HarnessMetadata: task.HarnessProfile,
 	}
 	logID, err := s.store.InsertTaskRunLog(ctx, runLog)
 	if err != nil {

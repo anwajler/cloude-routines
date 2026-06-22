@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -44,6 +45,33 @@ func (s *ServerSuite) TestGetConfigSuccess() {
 	require.Equal(s.T(), "/home/test/.loop/config.json", resp.Path)
 	require.Equal(s.T(), "claude-opus-4-6", resp.Content["claude_model"])
 	require.Equal(s.T(), `{"claude_model":"claude-opus-4-6"}`, resp.Raw)
+}
+
+func (s *ServerSuite) TestGetConfigRedactsSecrets() {
+	sys := new(testutil.MockSystem)
+	sys.On("UserHomeDir").Return("/home/test", nil)
+	sys.On("ReadFile", "/home/test/.loop/config.json").Return(
+		[]byte(`{
+			"anthropic_api_key":"sk-ant-secret",
+			"codex_api_key":"codex-secret",
+			"envs":{"OPENROUTER_API_KEY":"openrouter-secret","NORMAL_ENV":"visible"},
+			"harnesses":{"opencode-openrouter":{"type":"opencode","env":{"OPENROUTER_API_KEY":"profile-secret"}}}
+		}`), nil,
+	)
+	s.srv.sys = sys
+
+	rec := s.testRequest("GET", "/api/config", "")
+	require.Equal(s.T(), http.StatusOK, rec.Code)
+
+	var resp configResponse
+	require.NoError(s.T(), json.Unmarshal(rec.Body.Bytes(), &resp))
+	require.Equal(s.T(), redactedConfigSecret, resp.Content["anthropic_api_key"])
+	require.Equal(s.T(), redactedConfigSecret, resp.Content["codex_api_key"])
+	require.NotContains(s.T(), resp.Raw, "sk-ant-secret")
+	require.NotContains(s.T(), resp.Raw, "codex-secret")
+	require.NotContains(s.T(), resp.Raw, "openrouter-secret")
+	require.NotContains(s.T(), resp.Raw, "profile-secret")
+	require.Contains(s.T(), resp.Raw, "visible")
 }
 
 func (s *ServerSuite) TestGetConfigFileNotFound() {
@@ -103,6 +131,26 @@ func (s *ServerSuite) TestSaveConfigAcceptsHJSON() {
 	s.srv.sys = sys
 
 	rec := s.testRequest("PUT", "/api/config", `{"content":"{\n  \/\/ comment\n  \"key\": \"val\",\n}\n"}`)
+	require.Equal(s.T(), http.StatusNoContent, rec.Code)
+	sys.AssertExpectations(s.T())
+}
+
+func (s *ServerSuite) TestSaveConfigPreservesRedactedSecrets() {
+	sys := new(testutil.MockSystem)
+	sys.On("UserHomeDir").Return("/home/test", nil)
+	sys.On("ReadFile", "/home/test/.loop/config.json").Return(
+		[]byte(`{"anthropic_api_key":"sk-ant-secret","codex_api_key":"codex-secret","claude_model":"old"}`), nil,
+	)
+	sys.On("WriteFile", "/home/test/.loop/config.json", mock.MatchedBy(func(data []byte) bool {
+		text := string(data)
+		return strings.Contains(text, `"anthropic_api_key": "sk-ant-secret"`) &&
+			strings.Contains(text, `"codex_api_key": "codex-secret"`) &&
+			strings.Contains(text, `"claude_model": "new"`)
+	}), os.FileMode(0644)).Return(nil)
+	s.srv.sys = sys
+
+	body := `{"content":"{\"anthropic_api_key\":\"********\",\"codex_api_key\":\"********\",\"claude_model\":\"new\"}"}`
+	rec := s.testRequest("PUT", "/api/config", body)
 	require.Equal(s.T(), http.StatusNoContent, rec.Code)
 	sys.AssertExpectations(s.T())
 }

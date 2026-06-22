@@ -34,7 +34,9 @@ func (s *SchemaSuite) TestTopLevelProperties() {
 	expectedKeys := []string{
 		"claude_model", "claude_bin_path",
 		"claude_dangerously_load_development_channels",
+		"default_harness",
 		"claude_code_oauth_token", "anthropic_api_key",
+		"codex_api_key", "codex_access_token",
 		"container_image", "container_memory_mb", "container_cpus",
 		"container_timeout_sec", "keep_mcp_configs",
 		"browser", "memory",
@@ -139,6 +141,7 @@ func (s *SchemaSuite) TestNonGlobalOnlyFields() {
 	nonGlobalKeys := []string{
 		"claude_model", "claude_bin_path",
 		"claude_dangerously_load_development_channels",
+		"default_harness",
 		"container_image", "container_memory_mb", "container_cpus",
 		"browser", "memory", "extra_dirs", "mounts", "copy_files", "envs",
 	}
@@ -157,6 +160,8 @@ func (s *SchemaSuite) TestSecretFields() {
 		"discord_token",
 		"claude_code_oauth_token",
 		"anthropic_api_key",
+		"codex_api_key",
+		"codex_access_token",
 		"slack_bot_token",
 		"slack_app_token",
 	}
@@ -282,6 +287,7 @@ func (s *SchemaSuite) TestSectionAssignment() {
 	schema := GlobalConfigSchema()
 	sectionChecks := map[string]string{
 		"claude_model":            "Claude",
+		"default_harness":         "Harness",
 		"claude_code_oauth_token": "Authentication",
 		"container_image":         "Container",
 		"browser":                 "Browser",

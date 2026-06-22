@@ -107,6 +107,8 @@ type ScheduledTask struct {
 	Running         bool      `json:"running"`
 	WorkflowName    string    `json:"workflow_name"`
 	WorkflowInputs  string    `json:"workflow_inputs"`
+	Harness         string    `json:"harness,omitempty"`
+	HarnessProfile  string    `json:"harness_profile,omitempty"`
 }
 
 // TaskType represents the type of scheduled task.
@@ -123,13 +125,15 @@ const (
 
 // TaskRunLog records the execution history of a scheduled task.
 type TaskRunLog struct {
-	ID           int64     `json:"id"`
-	TaskID       int64     `json:"task_id"`
-	Status       RunStatus `json:"status"`
-	ResponseText string    `json:"response_text"`
-	ErrorText    string    `json:"error_text"`
-	StartedAt    time.Time `json:"started_at"`
-	FinishedAt   time.Time `json:"finished_at"`
+	ID              int64     `json:"id"`
+	TaskID          int64     `json:"task_id"`
+	Status          RunStatus `json:"status"`
+	ResponseText    string    `json:"response_text"`
+	ErrorText       string    `json:"error_text"`
+	StartedAt       time.Time `json:"started_at"`
+	FinishedAt      time.Time `json:"finished_at"`
+	Harness         string    `json:"harness,omitempty"`
+	HarnessMetadata string    `json:"harness_metadata,omitempty"`
 }
 
 // RunStatus represents the execution status of a task run.

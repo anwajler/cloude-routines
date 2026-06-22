@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/radutopala/loop/internal/config"
 	"github.com/tailscale/hujson"
@@ -20,6 +21,18 @@ type configResponse struct {
 
 type configSaveRequest struct {
 	Content string `json:"content"`
+}
+
+const redactedConfigSecret = "********"
+
+var topLevelConfigSecretKeys = map[string]struct{}{
+	"discord_token":           {},
+	"slack_bot_token":         {},
+	"slack_app_token":         {},
+	"claude_code_oauth_token": {},
+	"anthropic_api_key":       {},
+	"codex_api_key":           {},
+	"codex_access_token":      {},
 }
 
 // handleConfigSchema returns the JSON schema describing all configuration fields.
@@ -57,7 +70,12 @@ func (s *Server) handleSaveConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := filepath.Join(home, ".loop", "config.json")
-	if err := s.sys.WriteFile(path, []byte(req.Content), 0644); err != nil {
+	content, err := prepareConfigSaveContent(s.sys, path, []byte(req.Content))
+	if err != nil {
+		http.Error(w, "content is not valid HJSON", http.StatusBadRequest)
+		return
+	}
+	if err := s.sys.WriteFile(path, content, 0644); err != nil {
 		http.Error(w, "failed to write config file", http.StatusInternalServerError)
 		return
 	}
@@ -103,7 +121,12 @@ func (s *Server) handleSaveProjectConfig(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	path := filepath.Join(loopDir, "config.json")
-	if err := s.sys.WriteFile(path, []byte(req.Content), 0644); err != nil {
+	content, err := prepareConfigSaveContent(s.sys, path, []byte(req.Content))
+	if err != nil {
+		http.Error(w, "content is not valid HJSON", http.StatusBadRequest)
+		return
+	}
+	if err := s.sys.WriteFile(path, content, 0644); err != nil {
 		http.Error(w, "failed to write config file", http.StatusInternalServerError)
 		return
 	}
@@ -207,5 +230,134 @@ func readConfigFile(sys serverSystem, path string) configResponse {
 		return configResponse{Path: path, Raw: raw}
 	}
 
-	return configResponse{Path: path, Content: content, Raw: raw}
+	redacted, changed := redactConfigContent(content, nil)
+	if changed {
+		if data, err := json.MarshalIndent(redacted, "", "  "); err == nil {
+			raw = string(data)
+		}
+	}
+
+	return configResponse{Path: path, Content: redacted, Raw: raw}
+}
+
+func prepareConfigSaveContent(sys serverSystem, path string, incoming []byte) ([]byte, error) {
+	validate := append([]byte(nil), incoming...)
+	if _, err := hujson.Standardize(validate); err != nil {
+		return nil, err
+	}
+	if !strings.Contains(string(incoming), redactedConfigSecret) {
+		return incoming, nil
+	}
+	existing, err := sys.ReadFile(path)
+	if err != nil {
+		return incoming, nil
+	}
+	if restored, changed := restoreRedactedConfigSecrets(existing, incoming); changed {
+		return restored, nil
+	}
+	return incoming, nil
+}
+
+func decodeConfigContent(data []byte) (map[string]any, error) {
+	standardized, err := hujson.Standardize(data)
+	if err != nil {
+		return nil, err
+	}
+	var content map[string]any
+	if err := json.Unmarshal(standardized, &content); err != nil {
+		return nil, err
+	}
+	return content, nil
+}
+
+func restoreRedactedConfigSecrets(existingData, incomingData []byte) ([]byte, bool) {
+	existing, err := decodeConfigContent(existingData)
+	if err != nil {
+		return incomingData, false
+	}
+	incoming, err := decodeConfigContent(incomingData)
+	if err != nil {
+		return incomingData, false
+	}
+	if !restoreRedactedSecrets(existing, incoming, nil) {
+		return incomingData, false
+	}
+	data, err := json.MarshalIndent(incoming, "", "  ")
+	if err != nil {
+		return incomingData, false
+	}
+	return data, true
+}
+
+func restoreRedactedSecrets(existing, incoming map[string]any, path []string) bool {
+	changed := false
+	for key, value := range incoming {
+		if valueString, ok := value.(string); ok && isConfigSecretPath(path, key) && valueString == redactedConfigSecret {
+			if existingValue, ok := existing[key]; ok {
+				incoming[key] = existingValue
+				changed = true
+			}
+			continue
+		}
+		incomingMap, incomingOK := value.(map[string]any)
+		existingMap, existingOK := existing[key].(map[string]any)
+		if incomingOK && existingOK {
+			if restoreRedactedSecrets(existingMap, incomingMap, append(path, key)) {
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+func redactConfigContent(content map[string]any, path []string) (map[string]any, bool) {
+	out := make(map[string]any, len(content))
+	changed := false
+	for key, value := range content {
+		if isConfigSecretPath(path, key) && hasConfigSecretValue(value) {
+			out[key] = redactedConfigSecret
+			changed = true
+			continue
+		}
+		switch typed := value.(type) {
+		case map[string]any:
+			nested, nestedChanged := redactConfigContent(typed, append(path, key))
+			out[key] = nested
+			changed = changed || nestedChanged
+		default:
+			out[key] = value
+		}
+	}
+	return out, changed
+}
+
+func hasConfigSecretValue(value any) bool {
+	if s, ok := value.(string); ok {
+		return s != "" && s != redactedConfigSecret
+	}
+	return value != nil
+}
+
+func isConfigSecretPath(path []string, key string) bool {
+	if len(path) == 0 {
+		_, ok := topLevelConfigSecretKeys[key]
+		return ok
+	}
+	if len(path) == 1 && path[0] == "envs" {
+		return isSecretLikeConfigKey(key)
+	}
+	if len(path) == 3 && path[0] == "harnesses" && path[2] == "env" {
+		return isSecretLikeConfigKey(key)
+	}
+	return false
+}
+
+func isSecretLikeConfigKey(key string) bool {
+	normalized := strings.ToLower(key)
+	return strings.Contains(normalized, "token") ||
+		strings.Contains(normalized, "secret") ||
+		strings.Contains(normalized, "password") ||
+		strings.Contains(normalized, "api_key") ||
+		strings.Contains(normalized, "access_key") ||
+		strings.Contains(normalized, "private_key")
 }

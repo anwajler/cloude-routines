@@ -62,6 +62,37 @@ func (s *ConfigSuite) TestLoadProjectConfigOverrides() {
 			},
 		},
 		{
+			name:        "CodexAuth/Override",
+			projectJSON: `{"codex_api_key": "codex-project-key", "codex_access_token": "codex-project-token"}`,
+			mainCfg: &Config{
+				CodexAPIKey:      "codex-global-key",
+				CodexAccessToken: "codex-global-token",
+			},
+			assert: func(merged, main *Config) {
+				require.Equal(s.T(), "codex-project-key", merged.CodexAPIKey)
+				require.Equal(s.T(), "codex-project-token", merged.CodexAccessToken)
+				require.Equal(s.T(), "codex-global-key", main.CodexAPIKey)
+				require.Equal(s.T(), "codex-global-token", main.CodexAccessToken)
+			},
+		},
+		{
+			name:        "Harnesses/Merge",
+			projectJSON: `{"default_harness": "opencode-openrouter", "harnesses": {"opencode-openrouter": {"type": "opencode", "bin": "opencode", "model": "provider/model"}}}`,
+			mainCfg: &Config{
+				DefaultHarness: "claude",
+				Harnesses: map[string]HarnessConfig{
+					"claude": {Type: "claude", Bin: "claude", Model: "sonnet"},
+					"codex":  {Type: "codex", Bin: "codex", Model: "gpt-5-codex"},
+				},
+			},
+			assert: func(merged, main *Config) {
+				require.Equal(s.T(), "opencode-openrouter", merged.DefaultHarness)
+				require.Equal(s.T(), "opencode", merged.Harnesses["opencode-openrouter"].Type)
+				require.Equal(s.T(), "codex", merged.Harnesses["codex"].Type)
+				require.Empty(s.T(), main.Harnesses["opencode-openrouter"].Type)
+			},
+		},
+		{
 			name:        "ClaudeBinPath/Override",
 			projectJSON: `{"claude_bin_path": "/custom/bin/claude"}`,
 			mainCfg:     &Config{ClaudeBinPath: "claude"},

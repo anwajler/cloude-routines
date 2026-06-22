@@ -10,10 +10,13 @@ import (
 
 func (s *SQLiteStore) CreateScheduledTask(ctx context.Context, task *ScheduledTask) (int64, error) {
 	now := s.nowFunc()
+	if task.Harness == "" {
+		task.Harness = "claude"
+	}
 	result, err := s.db.ExecContext(ctx,
-		`INSERT INTO scheduled_tasks (channel_id, guild_id, schedule, type, prompt, enabled, next_run_at, created_at, updated_at, template_name, auto_delete_sec, worktree, origin_branch, update_before_run, workflow_name, workflow_inputs)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		task.ChannelID, task.GuildID, task.Schedule, string(task.Type), task.Prompt, boolToInt(task.Enabled), task.NextRunAt, now, now, task.TemplateName, task.AutoDeleteSec, boolToInt(task.Worktree), task.OriginBranch, boolToInt(task.UpdateBeforeRun), task.WorkflowName, task.WorkflowInputs,
+		`INSERT INTO scheduled_tasks (channel_id, guild_id, schedule, type, prompt, enabled, next_run_at, created_at, updated_at, template_name, auto_delete_sec, worktree, origin_branch, update_before_run, workflow_name, workflow_inputs, harness, harness_profile)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		task.ChannelID, task.GuildID, task.Schedule, string(task.Type), task.Prompt, boolToInt(task.Enabled), task.NextRunAt, now, now, task.TemplateName, task.AutoDeleteSec, boolToInt(task.Worktree), task.OriginBranch, boolToInt(task.UpdateBeforeRun), task.WorkflowName, task.WorkflowInputs, task.Harness, task.HarnessProfile,
 	)
 	if err != nil {
 		return 0, err
@@ -40,8 +43,8 @@ func (s *SQLiteStore) GetDueTasks(ctx context.Context, now time.Time) ([]*Schedu
 
 func (s *SQLiteStore) UpdateScheduledTask(ctx context.Context, task *ScheduledTask) error {
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE scheduled_tasks SET schedule = ?, type = ?, prompt = ?, enabled = ?, next_run_at = ?, updated_at = ?, auto_delete_sec = ?, thread_id = ?, worktree = ?, origin_branch = ?, update_before_run = ?, running = ?, workflow_name = ?, workflow_inputs = ? WHERE id = ?`,
-		task.Schedule, string(task.Type), task.Prompt, boolToInt(task.Enabled), task.NextRunAt, s.nowFunc(), task.AutoDeleteSec, task.ThreadID, boolToInt(task.Worktree), task.OriginBranch, boolToInt(task.UpdateBeforeRun), boolToInt(task.Running), task.WorkflowName, task.WorkflowInputs, task.ID,
+		`UPDATE scheduled_tasks SET schedule = ?, type = ?, prompt = ?, enabled = ?, next_run_at = ?, updated_at = ?, auto_delete_sec = ?, thread_id = ?, worktree = ?, origin_branch = ?, update_before_run = ?, running = ?, workflow_name = ?, workflow_inputs = ?, harness = ?, harness_profile = ? WHERE id = ?`,
+		task.Schedule, string(task.Type), task.Prompt, boolToInt(task.Enabled), task.NextRunAt, s.nowFunc(), task.AutoDeleteSec, task.ThreadID, boolToInt(task.Worktree), task.OriginBranch, boolToInt(task.UpdateBeforeRun), boolToInt(task.Running), task.WorkflowName, task.WorkflowInputs, task.Harness, task.HarnessProfile, task.ID,
 	)
 	return err
 }
@@ -212,7 +215,7 @@ func (s *SQLiteStore) GetScheduledTask(ctx context.Context, id int64) (*Schedule
 		&taskType, &task.Prompt, &enabled, &task.NextRunAt,
 		&task.CreatedAt, &task.UpdatedAt, &task.TemplateName, &task.AutoDeleteSec, &task.ThreadID, &worktree,
 		&task.OriginBranch, &updateBeforeRun, &running,
-		&task.WorkflowName, &task.WorkflowInputs)
+		&task.WorkflowName, &task.WorkflowInputs, &task.Harness, &task.HarnessProfile)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -238,7 +241,7 @@ func (s *SQLiteStore) GetScheduledTaskByTemplateName(ctx context.Context, channe
 		&taskType, &task.Prompt, &enabled, &task.NextRunAt,
 		&task.CreatedAt, &task.UpdatedAt, &task.TemplateName, &task.AutoDeleteSec, &task.ThreadID, &worktree,
 		&task.OriginBranch, &updateBeforeRun, &running,
-		&task.WorkflowName, &task.WorkflowInputs)
+		&task.WorkflowName, &task.WorkflowInputs, &task.Harness, &task.HarnessProfile)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -255,9 +258,9 @@ func (s *SQLiteStore) GetScheduledTaskByTemplateName(ctx context.Context, channe
 
 func (s *SQLiteStore) InsertTaskRunLog(ctx context.Context, trl *TaskRunLog) (int64, error) {
 	result, err := s.db.ExecContext(ctx,
-		`INSERT INTO task_run_logs (task_id, status, response_text, error_text, started_at)
-		 VALUES (?, ?, ?, ?, ?)`,
-		trl.TaskID, string(trl.Status), trl.ResponseText, trl.ErrorText, trl.StartedAt,
+		`INSERT INTO task_run_logs (task_id, status, response_text, error_text, started_at, harness, harness_metadata)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		trl.TaskID, string(trl.Status), trl.ResponseText, trl.ErrorText, trl.StartedAt, trl.Harness, trl.HarnessMetadata,
 	)
 	if err != nil {
 		return 0, err
@@ -272,15 +275,15 @@ func (s *SQLiteStore) InsertTaskRunLog(ctx context.Context, trl *TaskRunLog) (in
 
 func (s *SQLiteStore) UpdateTaskRunLog(ctx context.Context, trl *TaskRunLog) error {
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE task_run_logs SET status = ?, response_text = ?, error_text = ?, finished_at = ? WHERE id = ?`,
-		string(trl.Status), trl.ResponseText, trl.ErrorText, trl.FinishedAt, trl.ID,
+		`UPDATE task_run_logs SET status = ?, response_text = ?, error_text = ?, finished_at = ?, harness = ?, harness_metadata = ? WHERE id = ?`,
+		string(trl.Status), trl.ResponseText, trl.ErrorText, trl.FinishedAt, trl.Harness, trl.HarnessMetadata, trl.ID,
 	)
 	return err
 }
 
 func (s *SQLiteStore) ListTaskRunLogs(ctx context.Context, taskID int64, limit int) ([]*TaskRunLog, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, task_id, status, response_text, error_text, started_at, finished_at
+		`SELECT id, task_id, status, response_text, error_text, started_at, finished_at, harness, harness_metadata
 		 FROM task_run_logs WHERE task_id = ? ORDER BY started_at DESC LIMIT ?`,
 		taskID, limit,
 	)
@@ -291,7 +294,7 @@ func (s *SQLiteStore) ListTaskRunLogs(ctx context.Context, taskID int64, limit i
 	var logs []*TaskRunLog
 	for rows.Next() {
 		trl := &TaskRunLog{}
-		if err := rows.Scan(&trl.ID, &trl.TaskID, &trl.Status, &trl.ResponseText, &trl.ErrorText, &trl.StartedAt, &trl.FinishedAt); err != nil {
+		if err := rows.Scan(&trl.ID, &trl.TaskID, &trl.Status, &trl.ResponseText, &trl.ErrorText, &trl.StartedAt, &trl.FinishedAt, &trl.Harness, &trl.HarnessMetadata); err != nil {
 			return nil, err
 		}
 		logs = append(logs, trl)

@@ -18,6 +18,16 @@ type MCPServerConfig struct {
 	Env     map[string]string `json:"env,omitempty"`
 }
 
+// HarnessConfig defines one executable agent harness profile. The map key in
+// Config.Harnesses is the profile name; Type selects the built-in adapter.
+type HarnessConfig struct {
+	Type  string            `json:"type"`
+	Bin   string            `json:"bin,omitempty"`
+	Model string            `json:"model,omitempty"`
+	Args  []string          `json:"args,omitempty"`
+	Env   map[string]string `json:"env,omitempty"`
+}
+
 // TaskTemplate represents a reusable task template with schedule and prompt.
 type TaskTemplate struct {
 	Name            string `json:"name"`
@@ -30,6 +40,8 @@ type TaskTemplate struct {
 	Worktree        bool   `json:"worktree,omitempty"`
 	OriginBranch    string `json:"origin_branch,omitempty"`
 	UpdateBeforeRun bool   `json:"update_before_run,omitempty"`
+	Harness         string `json:"harness,omitempty"`
+	HarnessProfile  string `json:"harness_profile,omitempty"`
 }
 
 // ResolvePrompt returns the prompt text for the template.
@@ -328,9 +340,13 @@ type Config struct {
 	APIAdvertiseURL      string
 	ClaudeCodeOAuthToken string
 	AnthropicAPIKey      string
+	CodexAPIKey          string
+	CodexAccessToken     string
 	DiscordGuildID       string
 	LoopDir              string
 	MCPServers           map[string]MCPServerConfig
+	DefaultHarness       string
+	Harnesses            map[string]HarnessConfig
 	TaskTemplates        []TaskTemplate
 	Workflows            []WorkflowDef
 	WorkflowConcurrency  WorkflowConcurrency

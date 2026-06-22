@@ -351,6 +351,7 @@ func (r *DockerRunner) Run(ctx context.Context, req *agent.AgentRequest) (*agent
 func (r *DockerRunner) RunBash(ctx context.Context, script, channelID, dirPath string) (string, error) {
 	containerID, ctrName, mcpConfigPath, keepMCP, err := r.createAndStartContainer(ctx, channelID, dirPath, "", "", "",
 		ContainerTypeAgent,
+		nil,
 		func(_ *config.Config, _ string) []string {
 			return []string{"/bin/sh", "-c", script}
 		},
@@ -404,10 +405,16 @@ func (r *DockerRunner) RunBash(ctx context.Context, script, channelID, dirPath s
 
 // runOnce executes a single container run.
 func (r *DockerRunner) runOnce(ctx context.Context, req *agent.AgentRequest) (*agent.AgentResponse, error) {
+	var h *resolvedHarness
 	containerID, ctrName, mcpConfigPath, keepMCP, err := r.createAndStartContainer(ctx, req.ChannelID, req.DirPath, req.AuthorID, req.ParentDirPath, req.AgentID,
 		ContainerTypeAgent,
+		func(cfg *config.Config) (*resolvedHarness, error) {
+			var err error
+			h, err = resolveHarness(cfg, req)
+			return h, err
+		},
 		func(cfg *config.Config, mcpConfigPath string) []string {
-			return buildClaudeCmd(cfg, mcpConfigPath, req)
+			return h.Adapter.BuildCommand(cfg, h.Profile, mcpConfigPath, req)
 		},
 	)
 	if mcpConfigPath != "" && !keepMCP {
@@ -432,7 +439,7 @@ func (r *DockerRunner) runOnce(ctx context.Context, req *agent.AgentRequest) (*a
 		return nil, err
 	}
 
-	claudeResp, err := r.collectOutput(ctx, containerID, streamCallbacks{
+	resp, err := r.collectOutput(ctx, containerID, h, streamCallbacks{
 		onTurn:       req.OnTurn,
 		onToolUse:    req.OnToolUse,
 		onActivity:   req.OnActivity,
@@ -440,24 +447,9 @@ func (r *DockerRunner) runOnce(ctx context.Context, req *agent.AgentRequest) (*a
 		onToolResult: req.OnToolResult,
 	})
 	if err != nil {
-		return nil, err
+		return resp, err
 	}
-
-	if claudeResp.IsError {
-		return &agent.AgentResponse{
-			SessionID: claudeResp.SessionID,
-			Error:     claudeResp.Result,
-		}, fmt.Errorf("claude returned error: %s", claudeResp.Result)
-	}
-
-	return &agent.AgentResponse{
-		Response:   claudeResp.Result,
-		SessionID:  claudeResp.SessionID,
-		DurationMs: claudeResp.DurationMs,
-		NumTurns:   claudeResp.NumTurns,
-		StopReason: claudeResp.StopReason,
-		Model:      claudeResp.Model,
-	}, nil
+	return resp, nil
 }
 
 // createAndStartContainer resolves the work directory, loads project config,
@@ -469,6 +461,7 @@ func (r *DockerRunner) createAndStartContainer(
 	ctx context.Context,
 	channelID, dirPath, authorID, parentDirPath, agentID string,
 	cType ContainerType,
+	resolveHarness func(cfg *config.Config) (*resolvedHarness, error),
 	buildCmd func(cfg *config.Config, mcpConfigPath string) []string,
 ) (containerID, containerName, mcpConfigPath string, keepMCPConfig bool, err error) {
 	workDir := filepath.Join(r.currentConfig().LoopDir, channelID, "work")
@@ -487,10 +480,17 @@ func (r *DockerRunner) createAndStartContainer(
 		return "", "", "", false, fmt.Errorf("loading project config: %w", err)
 	}
 	keepMCPConfig = cfg.KeepMCPConfigs
+	var h *resolvedHarness
+	if resolveHarness != nil {
+		h, err = resolveHarness(cfg)
+		if err != nil {
+			return "", "", "", false, err
+		}
+	}
 
 	apiURL := agentAPIBase(cfg)
 
-	env, err := r.buildContainerEnv(cfg, channelID, apiURL)
+	env, err := r.buildContainerEnv(cfg, channelID, apiURL, h)
 	if err != nil {
 		return "", "", "", false, err
 	}
@@ -675,22 +675,22 @@ func (r *DockerRunner) createAndStartContainer(
 }
 
 // collectOutput reads container logs (streaming or batch) and waits for exit.
-// Returns the parsed Claude response or an error.
-func (r *DockerRunner) collectOutput(ctx context.Context, containerID string, cb streamCallbacks) (*claudeResponse, error) {
+// Returns the parsed harness response or an error.
+func (r *DockerRunner) collectOutput(ctx context.Context, containerID string, h *resolvedHarness, cb streamCallbacks) (*agent.AgentResponse, error) {
 	if cb.onTurn != nil || cb.onThinking != nil || cb.onToolResult != nil {
-		return r.collectStreamingOutput(ctx, containerID, cb)
+		return r.collectStreamingOutput(ctx, containerID, h, cb)
 	}
-	return r.collectBatchOutput(ctx, containerID)
+	return r.collectBatchOutput(ctx, containerID, h)
 }
 
 // collectStreamingOutput follows container logs in real-time, then waits for exit.
-func (r *DockerRunner) collectStreamingOutput(ctx context.Context, containerID string, cb streamCallbacks) (*claudeResponse, error) {
+func (r *DockerRunner) collectStreamingOutput(ctx context.Context, containerID string, h *resolvedHarness, cb streamCallbacks) (*agent.AgentResponse, error) {
 	logsReader, err := r.client.ContainerLogsFollow(ctx, containerID)
 	if err != nil {
 		return nil, fmt.Errorf("following container logs: %w", err)
 	}
 
-	claudeResp, parseErr := scanStreamJSON(logsReader, cb)
+	resp, parseErr := h.Adapter.ParseOutput(logsReader, cb, h.Profile)
 	logsReader.Close()
 
 	exitCode, err := r.waitForExit(ctx, containerID)
@@ -700,15 +700,18 @@ func (r *DockerRunner) collectStreamingOutput(ctx context.Context, containerID s
 
 	if parseErr != nil {
 		if exitCode != 0 {
-			return nil, fmt.Errorf("container exited with code %d: %w", exitCode, parseErr)
+			return resp, fmt.Errorf("container exited with code %d: %w", exitCode, parseErr)
 		}
-		return nil, parseErr
+		return resp, parseErr
 	}
-	return claudeResp, nil
+	if exitCode != 0 {
+		return resp, fmt.Errorf("container exited with code %d", exitCode)
+	}
+	return resp, nil
 }
 
 // collectBatchOutput waits for the container to exit, then reads all logs.
-func (r *DockerRunner) collectBatchOutput(ctx context.Context, containerID string) (*claudeResponse, error) {
+func (r *DockerRunner) collectBatchOutput(ctx context.Context, containerID string, h *resolvedHarness) (*agent.AgentResponse, error) {
 	exitCode, err := r.waitForExit(ctx, containerID)
 	if err != nil {
 		return nil, err
@@ -719,14 +722,17 @@ func (r *DockerRunner) collectBatchOutput(ctx context.Context, containerID strin
 		return nil, fmt.Errorf("reading container logs: %w", err)
 	}
 
-	claudeResp, parseErr := scanStreamJSON(reader, streamCallbacks{})
+	resp, parseErr := h.Adapter.ParseOutput(reader, streamCallbacks{}, h.Profile)
 	if parseErr != nil {
 		if exitCode != 0 {
-			return nil, fmt.Errorf("container exited with code %d: %w", exitCode, parseErr)
+			return resp, fmt.Errorf("container exited with code %d: %w", exitCode, parseErr)
 		}
-		return nil, parseErr
+		return resp, parseErr
 	}
-	return claudeResp, nil
+	if exitCode != 0 {
+		return resp, fmt.Errorf("container exited with code %d", exitCode)
+	}
+	return resp, nil
 }
 
 // waitForExit blocks until the container exits and returns the exit code.
@@ -757,6 +763,7 @@ func (r *DockerRunner) waitForExit(ctx context.Context, containerID string) (int
 func (r *DockerRunner) CreateShellContainer(ctx context.Context, channelID, dirPath, parentDirPath string) (string, error) {
 	containerID, ctrName, _, _, err := r.createAndStartContainer(ctx, channelID, dirPath, "", parentDirPath, "",
 		ContainerTypeShell,
+		nil,
 		func(*config.Config, string) []string {
 			return []string{"sleep", "infinity"}
 		})

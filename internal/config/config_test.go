@@ -96,6 +96,20 @@ func (s *ConfigSuite) TestLoadCustomValues() {
 			"poll_interval_sec": 60,
 			"api_addr": ":9999",
 			"claude_bin_path": "/custom/claude",
+			"codex_api_key": "codex-key",
+			"default_harness": "codex",
+			"harnesses": {
+				"codex": {
+					"type": "codex",
+					"bin": "codex",
+					"model": "gpt-5-codex"
+				},
+				"opencode-openrouter": {
+					"type": "opencode",
+					"bin": "opencode",
+					"model": "provider/model"
+				}
+			},
 			"desktop": {"auto_save_on_blur": true}
 		}`), nil
 	}
@@ -118,6 +132,12 @@ func (s *ConfigSuite) TestLoadCustomValues() {
 	require.Equal(s.T(), 60*time.Second, cfg.PollInterval)
 	require.Equal(s.T(), ":9999", cfg.APIAddr)
 	require.Equal(s.T(), "/custom/claude", cfg.ClaudeBinPath)
+	require.Equal(s.T(), "codex-key", cfg.CodexAPIKey)
+	require.Equal(s.T(), "codex", cfg.DefaultHarness)
+	require.Equal(s.T(), "codex", cfg.Harnesses["codex"].Type)
+	require.Equal(s.T(), "gpt-5-codex", cfg.Harnesses["codex"].Model)
+	require.Equal(s.T(), "opencode", cfg.Harnesses["opencode-openrouter"].Type)
+	require.Equal(s.T(), "claude", cfg.Harnesses["claude"].Type)
 	require.True(s.T(), cfg.Desktop.AutoSaveOnBlur)
 }
 
@@ -437,7 +457,9 @@ func (s *ConfigSuite) TestTaskTemplatesLoaded() {
 					"description": "Auto work on tickets",
 					"schedule": "*/5 * * * *",
 					"type": "cron",
-					"prompt": "Check tk queue and work on ready tickets"
+					"prompt": "Check tk queue and work on ready tickets",
+					"harness": "codex",
+					"harness_profile": "codex"
 				},
 				{
 					"name": "daily-summary",
@@ -460,6 +482,8 @@ func (s *ConfigSuite) TestTaskTemplatesLoaded() {
 	require.Equal(s.T(), "*/5 * * * *", tmpl1.Schedule)
 	require.Equal(s.T(), "cron", tmpl1.Type)
 	require.Equal(s.T(), "Check tk queue and work on ready tickets", tmpl1.Prompt)
+	require.Equal(s.T(), "codex", tmpl1.Harness)
+	require.Equal(s.T(), "codex", tmpl1.HarnessProfile)
 
 	tmpl2 := cfg.TaskTemplates[1]
 	require.Equal(s.T(), "daily-summary", tmpl2.Name)

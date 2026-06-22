@@ -5,7 +5,7 @@ Loop is configured via HJSON files (JSON with comments and trailing commas). Thi
 
 Config files can be edited directly on disk, or through the HTTP API (`GET/PUT /api/config` for global, `GET/PUT /api/config/project` for per-project). The desktop app Settings panel uses the API to provide a schema-driven form editor and a raw JSON editor. See [API Reference: Configuration](api.md#configuration) for endpoint details.
 
-See also: [Docker Container Lifecycle](containers.md), [Task Scheduling](scheduling.md).
+See also: [Docker Container Lifecycle](containers.md), [Task Scheduling](scheduling.md), [Agent Harnesses](harnesses.md).
 
 ---
 
@@ -38,6 +38,8 @@ Exactly one of these should be set. OAuth takes precedence if both are provided.
 |---|---|---|---|
 | `claude_code_oauth_token` | `string` | `""` | OAuth token from `claude setup-token`. Uses your Claude subscription. |
 | `anthropic_api_key` | `string` | `""` | Anthropic API key. Uses pay-per-token API pricing. |
+| `codex_api_key` | `string` | `""` | API key passed to Codex harness containers as `CODEX_API_KEY`. |
+| `codex_access_token` | `string` | `""` | Codex access token passed to Codex harness containers as `CODEX_ACCESS_TOKEN`. |
 
 #### Claude & Agent
 
@@ -46,6 +48,8 @@ Exactly one of these should be set. OAuth takes precedence if both are provided.
 | `claude_bin_path` | `string` | `"claude"` | Path to the Claude CLI binary inside containers. |
 | `claude_model` | `string` | `"claude-sonnet-4-6"` | Claude model to use. Options: `"claude-fable-5"`, `"claude-opus-4-8"`, `"claude-opus-4-7"`, `"claude-opus-4-6[1m]"`, `"claude-opus-4-6"`, `"claude-sonnet-4-6"`. |
 | `keep_mcp_configs` | `bool` | `false` | When true, preserves MCP config JSON files after container runs. Useful for debugging MCP server configuration. |
+| `default_harness` | `string` | `"claude"` | Default task harness when a task does not set `harness` or `harness_profile`. |
+| `harnesses` | `object` | Claude profile | Named harness profiles. See [Agent Harnesses](harnesses.md). |
 
 #### Storage & Logging
 
@@ -172,7 +176,8 @@ A built-in `"loop"` server is always added unless the user defines one with the 
     "schedule": "0 17 * * *",
     "type": "cron",
     "prompt": "Summarize today's activity",
-    "auto_delete_sec": 60
+    "auto_delete_sec": 60,
+    "harness": "claude"
   },
   {
     "name": "heartbeat",
@@ -195,6 +200,8 @@ A built-in `"loop"` server is always added unless the user defines one with the 
 | `origin_branch` | `string` | Base branch for worktree tasks. If omitted, auto-detected from the parent repo on first run. |
 | `update_before_run` | `bool` | When `true`, prepends git fetch/rebase instructions to the prompt before each run. Default: `false`. |
 | `auto_delete_sec` | `int` | Seconds after execution to auto-delete the task's thread. `0` disables. |
+| `harness` | `string` | Optional harness adapter for tasks created from this template. Defaults to `claude`. |
+| `harness_profile` | `string` | Optional profile name from `harnesses`. |
 
 See [Task Scheduling](scheduling.md) for full details.
 
@@ -545,6 +552,10 @@ Not all global fields are available in project configs. The following fields can
 | `claude_bin_path` | **Overrides** global value when set. |
 | `claude_code_oauth_token` | **Overrides** global auth entirely. Clears `anthropic_api_key`. |
 | `anthropic_api_key` | **Overrides** global auth entirely. Clears `claude_code_oauth_token`. |
+| `codex_api_key` | **Overrides** global Codex API key when set. |
+| `codex_access_token` | **Overrides** global Codex access token when set. |
+| `default_harness` | **Overrides** global default harness when set. |
+| `harnesses` | **Merged** with global profiles. Project profiles override global profiles with the same name. |
 | `container_image` | **Overrides** global value when set. |
 | `container_memory_mb` | **Overrides** global value when set. |
 | `container_cpus` | **Overrides** global value when set. |

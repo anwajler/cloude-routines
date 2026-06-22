@@ -315,7 +315,7 @@ func (o *Orchestrator) handleEditInteraction(ctx context.Context, inter *bot.Int
 		return
 	}
 
-	if err := o.scheduler.EditTask(ctx, taskID, schedule, taskType, prompt, nil, nil, nil, nil, nil, nil); err != nil {
+	if err := o.scheduler.EditTask(ctx, taskID, schedule, taskType, prompt, nil, nil, nil, nil, nil, nil, nil, nil); err != nil {
 		o.logger.Error("editing task", "error", err, "channel_id", inter.ChannelID)
 		o.sendReply(ctx, inter.ChannelID, "Failed to edit task.")
 		return
@@ -393,6 +393,8 @@ func (o *Orchestrator) handleTemplateAddInteraction(ctx context.Context, inter *
 		Worktree:        tmpl.Worktree,
 		OriginBranch:    tmpl.OriginBranch,
 		UpdateBeforeRun: tmpl.UpdateBeforeRun,
+		Harness:         tmpl.Harness,
+		HarnessProfile:  tmpl.HarnessProfile,
 	}
 
 	id, err := o.scheduler.AddTask(ctx, task)

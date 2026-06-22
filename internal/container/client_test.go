@@ -704,6 +704,32 @@ func (s *ClientSuite) TestDefaultDockerBuildCmdWithLoopVersion() {
 	_, _ = s.client.defaultDockerBuildCmd(ctx, "/nonexistent", "test:latest")
 }
 
+func (s *ClientSuite) TestShouldUseReleaseLoopVersion() {
+	tests := []struct {
+		name string
+		in   string
+		want bool
+	}{
+		{name: "empty", in: "", want: false},
+		{name: "dev", in: "dev", want: false},
+		{name: "plain release", in: "1.2.3", want: true},
+		{name: "tagged release", in: "v2026.3.23", want: true},
+		{name: "prerelease", in: "1.2.3-rc.1", want: true},
+		{name: "dirty", in: "1.2.3-dirty", want: false},
+		{name: "git describe", in: "1.2.3-gabcdef", want: false},
+		{name: "build metadata", in: "1.2.3+dirty", want: false},
+		{name: "zero pseudo version", in: "0.0.0-20260622054342-4d60d19abcde", want: false},
+		{name: "tag pseudo version", in: "1.2.4-0.20260622054342-4d60d19abcde", want: false},
+		{name: "tagged pseudo version", in: "v1.2.4-0.20260622054342-4d60d19abcde", want: false},
+	}
+
+	for _, tt := range tests {
+		s.T().Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, shouldUseReleaseLoopVersion(tt.in))
+		})
+	}
+}
+
 func (s *ClientSuite) TestSetLoopVersionDev() {
 	s.client.SetLoopVersion("dev")
 	require.Equal(s.T(), "dev", s.client.loopVersion)
